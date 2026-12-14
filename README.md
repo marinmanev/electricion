@@ -14,7 +14,7 @@ A simple Android CAD app for electricians. Draw and measure an apartment, place 
 
 ## Install
 
-Every push to `main` builds a debug APK on GitHub Actions. Open the latest run under **Actions → Build APK**, download the `electricion-debug-apk` artifact, unzip it and install the APK on the phone. You'll need to allow installing apps from unknown sources.
+Every push to `main` builds a debug APK and publishes it to the [latest release](../../releases/tag/latest). On the phone, open that page while signed in to GitHub and tap `electricion.apk`. You will need to allow installing apps from unknown sources.
 
 Camera measuring needs a phone that supports [Google Play Services for AR](https://developers.google.com/ar/devices). Everything else works on any Android 8.0+ phone.
 
