@@ -147,3 +147,16 @@ fun Project.cableLength(circuitId: String): Float {
     }
     return sum * 1.10f
 }
+
+/** Lights a switch controls: the ones chosen by the user, or else the nearest light on the same circuit. */
+fun Project.lightsOf(switch: Pin): List<Pin> {
+    val lights = pins.filter { it.type == PinType.LIGHT }
+    if (switch.controls.isNotEmpty()) return lights.filter { it.id in switch.controls }
+    return lights.filter { it.circuitId != null && it.circuitId == switch.circuitId }
+        .minByOrNull { Geo.dist(Pt(it.x, it.y), Pt(switch.x, switch.y)) }
+        ?.let { listOf(it) } ?: emptyList()
+}
+
+/** The switch that controls a light, if any. */
+fun Project.switchOf(light: Pin): Pin? =
+    pins.filter { it.type == PinType.SWITCH }.firstOrNull { sw -> lightsOf(sw).any { it.id == light.id } }

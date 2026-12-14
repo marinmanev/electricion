@@ -72,6 +72,7 @@ import com.electricion.app.data.ProjectStore
 import com.electricion.app.export.PdfExporter
 import com.electricion.app.geo.Geo
 import com.electricion.app.geo.cableLength
+import com.electricion.app.geo.lightsOf
 import com.electricion.app.model.Circuit
 import com.electricion.app.model.CircuitPalette
 import com.electricion.app.model.Pin
@@ -91,6 +92,7 @@ private sealed interface EditorDialog {
     data class WallLength(val roomId: String, val index: Int) : EditorDialog
     data class MeasureWall(val roomId: String, val index: Int) : EditorDialog
     data class PinHeight(val pinId: String) : EditorDialog
+    data class Wiring(val pinId: String) : EditorDialog
     data class EditCircuit(val circuit: Circuit, val isNew: Boolean) : EditorDialog
     data object Circuits : EditorDialog
     data object Ceiling : EditorDialog
@@ -471,6 +473,13 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     onStraighten = { id -> updateRoom(id) { it.copy(points = Geo.straighten(it.points)) } },
                     onDeleteRoom = { id -> save(project.copy(rooms = project.rooms.filter { it.id != id })); selection = null },
                     onPinHeight = { dialog = EditorDialog.PinHeight(it) },
+                    onWiring = { dialog = EditorDialog.Wiring(it) },
+                    onToggleControl = { swId, lightId ->
+                        updatePin(swId) { sw ->
+                            val cur = sw.controls.ifEmpty { project.lightsOf(sw).map { it.id } }
+                            sw.copy(controls = if (lightId in cur) cur - lightId else cur + lightId)
+                        }
+                    },
                     onPinCircuit = { id, c -> updatePin(id) { it.copy(circuitId = c) } },
                     onDeletePin = { id -> save(project.copy(pins = project.pins.filter { it.id != id })); selection = null },
                     onAddCircuit = { dialog = EditorDialog.EditCircuit(newCircuit(), isNew = true) },
@@ -560,6 +569,10 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     )
                 }
             }
+        }
+        is EditorDialog.Wiring -> {
+            val pin = project.pins.find { it.id == d.pinId }
+            if (pin == null) dialog = null else ConnectionDialog(project, pin, onDismiss = { dialog = null })
         }
         is EditorDialog.PinHeight -> TextInputDialog(
             title = stringResource(R.string.height_m),
@@ -659,6 +672,8 @@ private fun SelectionPanel(
     onStraighten: (String) -> Unit,
     onDeleteRoom: (String) -> Unit,
     onPinHeight: (String) -> Unit,
+    onWiring: (String) -> Unit,
+    onToggleControl: (String, String) -> Unit,
     onPinCircuit: (String, String?) -> Unit,
     onDeletePin: (String) -> Unit,
     onAddCircuit: () -> Unit,
@@ -689,12 +704,33 @@ private fun SelectionPanel(
                     val pin = project.pins.find { it.id == selection.pinId } ?: return@Column
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.pin_info, pin.type.label(), pin.heightM), Modifier.weight(1f))
+                        Button(onClick = { onWiring(pin.id) }) { Text(stringResource(R.string.connection_diagram)) }
+                        Spacer(Modifier.width(6.dp))
                         OutlinedButton(onClick = { onPinHeight(pin.id) }) { Text(stringResource(R.string.height_m).substringBefore(" (")) }
                         Spacer(Modifier.width(6.dp))
                         OutlinedButton(onClick = { onDeletePin(pin.id) }) { Text(stringResource(R.string.delete)) }
                     }
                     if (pin.type != PinType.PANEL) {
                         CircuitChooser(project.circuits, pin.circuitId, onChoose = { onPinCircuit(pin.id, it) }, onAdd = onAddCircuit)
+                    }
+                    if (pin.type == PinType.SWITCH) {
+                        val lights = project.pins.filter { it.type == PinType.LIGHT }
+                        val controlled = project.lightsOf(pin).map { it.id }
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(R.string.controls), style = MaterialTheme.typography.bodySmall)
+                            lights.forEachIndexed { i, l ->
+                                val room = project.rooms.firstOrNull { Geo.pointInPolygon(Pt(l.x, l.y), it.points) }?.name
+                                FilterChip(
+                                    selected = l.id in controlled,
+                                    onClick = { onToggleControl(pin.id, l.id) },
+                                    label = { Text(stringResource(R.string.pin_light) + " " + (room ?: "#${i + 1}")) },
+                                )
+                            }
+                        }
                     }
                 }
             }

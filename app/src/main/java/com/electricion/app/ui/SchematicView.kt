@@ -18,13 +18,15 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import com.electricion.app.model.Project
+import kotlin.math.max
 import kotlin.math.min
 
-/** Shows the generated single-line diagram, with pan and zoom. */
+/** Shows the board front view and the single-line diagram under it, with pan and zoom. */
 @Composable
 fun SchematicView(project: Project, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val renderer = remember { SchematicRenderer(context) }
+    val schematic = remember { SchematicRenderer(context) }
+    val cabinet = remember { CabinetRenderer(context) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
 
@@ -39,14 +41,19 @@ fun SchematicView(project: Project, modifier: Modifier = Modifier) {
                 }
             },
     ) {
-        val b = renderer.bounds(project)
-        val fit = min(size.width / b.width(), size.height / b.height())
+        val cb = cabinet.bounds(project)
+        val sb = schematic.bounds(project)
+        val w = max(cb.width(), sb.width())
+        // Fit the width; the user scrolls down to the single-line diagram.
+        val fit = min(size.width / w, size.height / cb.height())
         drawIntoCanvas {
             val c = it.nativeCanvas
             c.save()
             c.translate(pan.x, pan.y)
             c.scale(fit * zoom, fit * zoom)
-            renderer.draw(c, project)
+            cabinet.draw(c, project)
+            c.translate(0f, cb.height() + 20f)
+            schematic.draw(c, project)
             c.restore()
         }
     }

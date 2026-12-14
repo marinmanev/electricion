@@ -29,6 +29,8 @@ data class Pin(
     /** The circuit (electrical line) this point belongs to, or null if unassigned. */
     val circuitId: String? = null,
     val note: String = "",
+    /** For a switch: the lights it controls. Empty means the nearest light on the same circuit. */
+    val controls: List<String> = emptyList(),
 )
 
 @Serializable

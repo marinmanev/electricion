@@ -88,4 +88,18 @@
     <string name="on_rcd">Protected by RCD 30 mA</string>
     <string name="counts_short">%1$d sockets, %2$d switches, %3$d lights</string>
     <string name="no_circuits_yet">Add circuits to generate the diagram.</string>
+    <string name="connection_diagram">Wiring</string>
+    <string name="conn_title">%1$s · connection diagram</string>
+    <string name="conn_from">from %1$s</string>
+    <string name="conn_to">to %1$s</string>
+    <string name="conn_switch_loop">switch loop to %1$s</string>
+    <string name="conn_from_board">from the board</string>
+    <string name="conn_connector">connector</string>
+    <string name="conn_legend">L brown · N blue · PE green-yellow · switched L black</string>
+    <string name="conn_panel">See the board view in the wiring diagram tab.</string>
+    <string name="conn_no_circuit">Assign this point to a circuit to see its wiring.</string>
+    <string name="controls">Controls:</string>
+    <string name="board_front">Board front view</string>
+    <string name="board_modules">%1$d modules · suggested enclosure: %2$d modules</string>
+    <string name="pdf_connections">Connection diagrams</string>
 </resources>

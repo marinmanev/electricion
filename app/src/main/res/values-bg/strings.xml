@@ -88,4 +88,18 @@
     <string name="on_rcd">Защитен с ДТЗ 30 mA</string>
     <string name="counts_short">%1$d контакта, %2$d ключа, %3$d лампи</string>
     <string name="no_circuits_yet">Добавете токови кръгове, за да се генерира схемата.</string>
+    <string name="connection_diagram">Свързване</string>
+    <string name="conn_title">%1$s · схема на свързване</string>
+    <string name="conn_from">от %1$s</string>
+    <string name="conn_to">към %1$s</string>
+    <string name="conn_switch_loop">към ключ %1$s</string>
+    <string name="conn_from_board">от таблото</string>
+    <string name="conn_connector">клема</string>
+    <string name="conn_legend">L кафяв · N син · PE жълто-зелен · комутирана L черен</string>
+    <string name="conn_panel">Вижте изгледа на таблото в раздел Ел. схема.</string>
+    <string name="conn_no_circuit">Добавете точката към токов кръг, за да видите свързването.</string>
+    <string name="controls">Управлява:</string>
+    <string name="board_front">Изглед на таблото</string>
+    <string name="board_modules">%1$d модула · препоръчително табло: %2$d модула</string>
+    <string name="pdf_connections">Схеми на свързване</string>
 </resources>

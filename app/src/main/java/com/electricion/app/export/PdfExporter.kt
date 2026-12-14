@@ -12,6 +12,8 @@ import com.electricion.app.model.PinType
 import com.electricion.app.model.Project
 import com.electricion.app.ui.PlanRenderer
 import com.electricion.app.ui.SchematicRenderer
+import com.electricion.app.ui.CabinetRenderer
+import com.electricion.app.ui.ConnectionRenderer
 import com.electricion.app.ui.ViewTransform
 import java.io.File
 
@@ -79,6 +81,49 @@ object PdfExporter {
 
         page(context.getString(R.string.pdf_all), null)
         project.circuits.forEach { page(it.name, it.id) }
+
+        // Board front view
+        run {
+            val pg = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo++).create())
+            val c = pg.canvas
+            c.drawText(project.name, 24f, 34f, title)
+            val cab = CabinetRenderer(context)
+            val b = cab.bounds(project)
+            val area = RectF(24f, 50f, W - 24f, H - 24f)
+            val s = minOf(area.width() / b.width(), area.height() / b.height(), 1.5f)
+            c.save()
+            c.translate(area.left + (area.width() - b.width() * s) / 2f, area.top)
+            c.scale(s, s)
+            cab.draw(c, project)
+            c.restore()
+            doc.finishPage(pg)
+        }
+
+        // Connection diagram of every point, four per page
+        run {
+            val conn = ConnectionRenderer(context)
+            val points = project.pins.filter { it.type != PinType.PANEL && it.circuitId != null }
+            val cellW = (W - 48f) / 2f
+            val cellH = (H - 70f) / 2f
+            val s = minOf(cellW / ConnectionRenderer.WIDTH, cellH / ConnectionRenderer.HEIGHT)
+            points.chunked(4).forEach { group ->
+                val pg = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo++).create())
+                val c = pg.canvas
+                c.drawText("${project.name} · ${context.getString(R.string.pdf_connections)}", 24f, 34f, title)
+                group.forEachIndexed { k, pin ->
+                    val x = 24f + (k % 2) * cellW
+                    val y = 50f + (k / 2) * cellH
+                    val circuitName = project.circuits.find { it.id == pin.circuitId }?.name.orEmpty()
+                    c.save()
+                    c.translate(x, y)
+                    c.scale(s, s)
+                    conn.draw(c, project, pin)
+                    c.restore()
+                    c.drawText(circuitName, x + 4f, y + 12f, small)
+                }
+                doc.finishPage(pg)
+            }
+        }
 
         // Single-line diagram of the board
         run {

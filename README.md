@@ -14,7 +14,9 @@ A simple Android CAD app for electricians. Draw and measure an apartment, place 
 - **Undo / redo and delete:** undo any change, including corners while drawing. The *Delete* tool removes a room or point with one tap.
 - **Save:** the plan saves automatically, and the ✓ button saves straight away.
 - **Wiring diagram:** a single-line diagram of the board, generated from the circuits: supply, main switch, RCD (30 mA), and one breaker per circuit with its cable, length and points.
-- **PDF export:** one A4 page with every circuit, one page per circuit, and the wiring diagram. You can share the PDF with any app.
+- **Connection diagrams:** for every socket, switch, light and junction box, a diagram of the incoming and outgoing cables, connectors and terminals in standard colours (L brown, N blue, PE green-yellow, switched L black), including switch loops. You choose which lights each switch controls.
+- **Board front view:** the main switch, RCD and breakers laid out on 12-module DIN rails, with circuit names and a suggested enclosure size.
+- **PDF export:** one A4 page with every circuit, one page per circuit, the board front view, connection diagrams for every point, and the single-line diagram. You can share the PDF with any app.
 
 ## Install
 
