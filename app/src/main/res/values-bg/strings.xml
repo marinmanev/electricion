@@ -70,4 +70,22 @@
     <string name="view_3d">3D</string>
     <string name="view_2d">2D</string>
     <string name="view3d_hint">Плъзнете за завъртане, разтворете с два пръста за мащаб.</string>
+    <string name="undo">Отмени</string>
+    <string name="redo">Повтори</string>
+    <string name="save">Запази</string>
+    <string name="saved">Запазено</string>
+    <string name="more">Още</string>
+    <string name="tool_delete">Изтрий</string>
+    <string name="delete_hint">Докоснете стая или точка, за да я изтриете. Отмени я връща.</string>
+    <string name="view_plan">План</string>
+    <string name="view_schematic">Ел. схема</string>
+    <string name="schematic_hint">Еднолинейна схема на таблото, генерирана от токовите кръгове. Разтворете с два пръста за мащаб.</string>
+    <string name="schematic_title">Еднолинейна схема · %1$s</string>
+    <string name="supply">Захранване 230 V, 50 Hz</string>
+    <string name="main_switch">Главен прекъсвач %1$d A</string>
+    <string name="main_switch_a">Главен прекъсвач (A)</string>
+    <string name="rcd_label">ДТЗ %1$d A / 30 mA</string>
+    <string name="on_rcd">Защитен с ДТЗ 30 mA</string>
+    <string name="counts_short">%1$d контакта, %2$d ключа, %3$d лампи</string>
+    <string name="no_circuits_yet">Добавете токови кръгове, за да се генерира схемата.</string>
 </resources>

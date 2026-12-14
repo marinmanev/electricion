@@ -70,4 +70,22 @@
     <string name="view_3d">3D</string>
     <string name="view_2d">2D</string>
     <string name="view3d_hint">Drag to rotate, pinch to zoom.</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="save">Save</string>
+    <string name="saved">Saved</string>
+    <string name="more">More</string>
+    <string name="tool_delete">Delete</string>
+    <string name="delete_hint">Tap a room or a point to delete it. Undo brings it back.</string>
+    <string name="view_plan">Plan</string>
+    <string name="view_schematic">Wiring diagram</string>
+    <string name="schematic_hint">Single-line diagram of the board, generated from the circuits. Pinch to zoom.</string>
+    <string name="schematic_title">Single-line diagram · %1$s</string>
+    <string name="supply">Supply 230 V, 50 Hz</string>
+    <string name="main_switch">Main switch %1$d A</string>
+    <string name="main_switch_a">Main switch (A)</string>
+    <string name="rcd_label">RCD %1$d A / 30 mA</string>
+    <string name="on_rcd">Protected by RCD 30 mA</string>
+    <string name="counts_short">%1$d sockets, %2$d switches, %3$d lights</string>
+    <string name="no_circuits_yet">Add circuits to generate the diagram.</string>
 </resources>

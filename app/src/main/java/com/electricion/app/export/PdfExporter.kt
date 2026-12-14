@@ -11,6 +11,7 @@ import com.electricion.app.geo.cableLength
 import com.electricion.app.model.PinType
 import com.electricion.app.model.Project
 import com.electricion.app.ui.PlanRenderer
+import com.electricion.app.ui.SchematicRenderer
 import com.electricion.app.ui.ViewTransform
 import java.io.File
 
@@ -78,6 +79,23 @@ object PdfExporter {
 
         page(context.getString(R.string.pdf_all), null)
         project.circuits.forEach { page(it.name, it.id) }
+
+        // Single-line diagram of the board
+        run {
+            val pg = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo++).create())
+            val c = pg.canvas
+            c.drawText(context.getString(R.string.schematic_title, project.name), 24f, 34f, title)
+            val sch = SchematicRenderer(context)
+            val b = sch.bounds(project)
+            val area = RectF(24f, 50f, W - 24f, H - 24f)
+            val s = minOf(area.width() / b.width(), area.height() / b.height(), 1.6f)
+            c.save()
+            c.translate(area.left + (area.width() - b.width() * s) / 2f, area.top)
+            c.scale(s, s)
+            sch.draw(c, project)
+            c.restore()
+            doc.finishPage(pg)
+        }
 
         val dir = File(context.cacheDir, "pdf").apply { mkdirs() }
         val safe = project.name.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").ifBlank { "plan" }

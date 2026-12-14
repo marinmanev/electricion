@@ -39,6 +39,8 @@ data class Circuit(
     val color: Int,
     val breakerA: Int = 16,
     val cable: String = "3x2.5",
+    /** Whether this circuit is protected by the residual current device (RCD, 30 mA). */
+    val rcd: Boolean = true,
 )
 
 @Serializable
@@ -46,6 +48,8 @@ data class Project(
     val id: String = newId(),
     val name: String,
     val ceilingHeightM: Float = 2.6f,
+    /** Rating of the board's main switch, in amps. */
+    val mainSwitchA: Int = 40,
     val rooms: List<Room> = emptyList(),
     val pins: List<Pin> = emptyList(),
     val circuits: List<Circuit> = emptyList(),

@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,6 +84,7 @@ fun CircuitDialog(
     var breaker by remember { mutableStateOf(initial.breakerA.toString()) }
     var cable by remember { mutableStateOf(initial.cable) }
     var color by remember { mutableIntStateOf(initial.color) }
+    var rcd by remember { mutableStateOf(initial.rcd) }
     val breakerVal = breaker.trim().toIntOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -93,6 +97,10 @@ fun CircuitDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 OutlinedTextField(cable, { cable = it }, label = { Text(stringResource(R.string.cable_type)) }, singleLine = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = rcd, onCheckedChange = { rcd = it })
+                    Text(stringResource(R.string.on_rcd))
+                }
                 Text(stringResource(R.string.colour))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircuitPalette.forEach { c ->
@@ -110,7 +118,7 @@ fun CircuitDialog(
         confirmButton = {
             TextButton(
                 enabled = name.isNotBlank() && breakerVal != null,
-                onClick = { onSave(initial.copy(name = name.trim(), breakerA = breakerVal ?: 16, cable = cable.trim(), color = color)) },
+                onClick = { onSave(initial.copy(name = name.trim(), breakerA = breakerVal ?: 16, cable = cable.trim(), color = color, rcd = rcd)) },
             ) { Text(stringResource(R.string.ok)) }
         },
         dismissButton = {
@@ -151,6 +159,32 @@ fun WallMeasureDialog(
                 Text(stringResource(if (isLast) R.string.done else R.string.next))
             }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+fun SettingsDialog(ceiling: Float, mainSwitchA: Int, onDismiss: () -> Unit, onOk: (Float, Int) -> Unit) {
+    var ceilingText by remember { mutableStateOf("%.2f".format(ceiling)) }
+    var mainText by remember { mutableStateOf(mainSwitchA.toString()) }
+    val c = parseNumber(ceilingText)?.takeIf { it > 0f }
+    val m = mainText.trim().toIntOrNull()?.takeIf { it > 0 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    ceilingText, { ceilingText = it }, label = { Text(stringResource(R.string.ceiling_height)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(
+                    mainText, { mainText = it }, label = { Text(stringResource(R.string.main_switch_a)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+        },
+        confirmButton = { TextButton(enabled = c != null && m != null, onClick = { onOk(c!!, m!!) }) { Text(stringResource(R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

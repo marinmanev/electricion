@@ -11,7 +11,10 @@ A simple Android CAD app for electricians. Draw and measure an apartment, place 
 - **Points:** place sockets, switches, lights, junction boxes and the distribution board, each with a mounting height.
 - **Circuits:** create circuits with a name, colour, breaker and cable type, and assign points to them. You can show all circuits together or one at a time.
 - **Cable estimate:** for each circuit, the cable length from the board through its points. Runs go at right angles, 30 cm below the ceiling, plus a 10% reserve.
-- **PDF export:** one A4 page with every circuit, then one page per circuit, with a legend and totals. You can share the PDF with any app.
+- **Undo / redo and delete:** undo any change, including corners while drawing. The *Delete* tool removes a room or point with one tap.
+- **Save:** the plan saves automatically, and the ✓ button saves straight away.
+- **Wiring diagram:** a single-line diagram of the board, generated from the circuits: supply, main switch, RCD (30 mA), and one breaker per circuit with its cable, length and points.
+- **PDF export:** one A4 page with every circuit, one page per circuit, and the wiring diagram. You can share the PDF with any app.
 
 ## Install
 

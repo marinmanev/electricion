@@ -60,6 +60,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Done
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.runtime.mutableStateListOf
 import com.electricion.app.R
 import com.electricion.app.data.ProjectStore
 import com.electricion.app.export.PdfExporter
@@ -74,7 +81,9 @@ import com.electricion.app.model.Pt
 import com.electricion.app.model.Room
 import com.electricion.app.model.defaultHeight
 
-enum class Tool { SELECT, DRAW, PIN, MEASURE, MOVE }
+enum class Tool { SELECT, DRAW, PIN, MEASURE, MOVE, DELETE }
+
+enum class ViewMode { PLAN, THREE_D, SCHEMATIC }
 
 private sealed interface EditorDialog {
     data class NameRoom(val points: List<Pt>) : EditorDialog
@@ -116,16 +125,49 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
     var dialog by remember { mutableStateOf<EditorDialog?>(null) }
     var dragTarget by remember { mutableStateOf<Selection?>(null) }
     var measure by remember { mutableStateOf<Pair<Pt, Pt?>?>(null) }
-    var show3d by remember { mutableStateOf(false) }
+    var view by remember { mutableStateOf(ViewMode.PLAN) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val undoStack = remember { mutableStateListOf<Project>() }
+    val redoStack = remember { mutableStateListOf<Project>() }
 
-    fun save(p: Project) {
+    fun pushUndo(old: Project) {
+        undoStack.add(old)
+        if (undoStack.size > 100) undoStack.removeAt(0)
+        redoStack.clear()
+    }
+
+    /** Saves a change. With [record] the previous state goes on the undo stack. */
+    fun save(p: Project, record: Boolean = true) {
+        if (record) pushUndo(project)
         val np = p.copy(updatedAt = System.currentTimeMillis())
         project = np
         store.save(np)
     }
 
-    fun updateRoom(id: String, f: (Room) -> Room) = save(project.copy(rooms = project.rooms.map { if (it.id == id) f(it) else it }))
-    fun updatePin(id: String, f: (Pin) -> Pin) = save(project.copy(pins = project.pins.map { if (it.id == id) f(it) else it }))
+    fun updateRoom(id: String, record: Boolean = true, f: (Room) -> Room) =
+        save(project.copy(rooms = project.rooms.map { if (it.id == id) f(it) else it }), record)
+    fun updatePin(id: String, record: Boolean = true, f: (Pin) -> Pin) =
+        save(project.copy(pins = project.pins.map { if (it.id == id) f(it) else it }), record)
+
+    fun undo() {
+        when {
+            draft.isNotEmpty() -> draft = draft.dropLast(1)
+            undoStack.isNotEmpty() -> {
+                redoStack.add(project)
+                project = undoStack.removeAt(undoStack.lastIndex)
+                store.save(project)
+                selection = null
+            }
+        }
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        undoStack.add(project)
+        project = redoStack.removeAt(redoStack.lastIndex)
+        store.save(project)
+        selection = null
+    }
 
     fun newCircuit(): Circuit {
         val n = project.circuits.size
@@ -188,6 +230,12 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                 val m = measure
                 measure = if (m == null || m.second != null) p to null else m.first to p
             }
+            Tool.DELETE -> when (val hit = hitTest(o.x, o.y)) {
+                is Selection.PinSel -> save(project.copy(pins = project.pins.filter { it.id != hit.pinId }))
+                is Selection.WallSel -> save(project.copy(rooms = project.rooms.filter { it.id != hit.roomId }))
+                is Selection.RoomSel -> save(project.copy(rooms = project.rooms.filter { it.id != hit.roomId }))
+                null -> Unit
+            }
             Tool.MOVE -> Unit
         }
     }
@@ -202,16 +250,40 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     }
                 },
                 actions = {
-                    TextButton(onClick = { show3d = !show3d }) {
-                        Text(stringResource(if (show3d) R.string.view_2d else R.string.view_3d), color = Color.White)
+                    TextButton(enabled = draft.isNotEmpty() || undoStack.isNotEmpty(), onClick = { undo() }) {
+                        Text("↶", color = Color.White, fontSize = 22.sp)
                     }
-                    TextButton(onClick = { dialog = EditorDialog.Circuits }) { Text(stringResource(R.string.circuits), color = Color.White) }
+                    TextButton(enabled = redoStack.isNotEmpty(), onClick = { redo() }) {
+                        Text("↷", color = Color.White, fontSize = 22.sp)
+                    }
                     IconButton(onClick = {
-                        runCatching { PdfExporter.share(context, PdfExporter.export(context, project)) }
-                            .onFailure { Toast.makeText(context, it.message ?: "PDF", Toast.LENGTH_LONG).show() }
-                    }) { Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.export_pdf), tint = Color.White) }
-                    IconButton(onClick = { dialog = EditorDialog.Ceiling }) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings), tint = Color.White)
+                        store.save(project)
+                        Toast.makeText(context, R.string.saved, Toast.LENGTH_SHORT).show()
+                    }) { Icon(Icons.Filled.Done, contentDescription = stringResource(R.string.save), tint = Color.White) }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more), tint = Color.White)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.circuits)) }, onClick = {
+                                menuOpen = false; dialog = EditorDialog.Circuits
+                            })
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.export_pdf)) },
+                                leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    store.save(project)
+                                    runCatching { PdfExporter.share(context, PdfExporter.export(context, project)) }
+                                        .onFailure { Toast.makeText(context, it.message ?: "PDF", Toast.LENGTH_LONG).show() }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.settings)) },
+                                leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                                onClick = { menuOpen = false; dialog = EditorDialog.Ceiling },
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -222,8 +294,28 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            // Tools
+            // Plan, 3D or wiring diagram
             Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    ViewMode.PLAN to R.string.view_plan,
+                    ViewMode.THREE_D to R.string.view_3d,
+                    ViewMode.SCHEMATIC to R.string.view_schematic,
+                ).forEach { (v, label) ->
+                    FilterChip(
+                        selected = view == v,
+                        onClick = { view = v },
+                        label = { Text(stringResource(label)) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
+                    )
+                }
+            }
+            HorizontalDivider()
+
+            // Tools
+            if (view == ViewMode.PLAN) Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -233,6 +325,7 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     Tool.PIN to R.string.tool_pin,
                     Tool.MEASURE to R.string.tool_measure,
                     Tool.MOVE to R.string.tool_move,
+                    Tool.DELETE to R.string.tool_delete,
                 ).forEach { (t, label) ->
                     FilterChip(
                         selected = tool == t,
@@ -241,7 +334,6 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                             if (t != Tool.DRAW) draft = emptyList()
                             if (t != Tool.SELECT) selection = null
                             if (t != Tool.MEASURE) measure = null
-                            show3d = false
                         },
                         label = { Text(stringResource(label)) },
                     )
@@ -249,7 +341,7 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
             }
 
             // Options for the current tool
-            when (tool) {
+            if (view == ViewMode.PLAN) when (tool) {
                 Tool.DRAW -> Column(Modifier.padding(horizontal = 8.dp)) {
                     Text(stringResource(R.string.draw_hint), style = MaterialTheme.typography.bodySmall)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -284,13 +376,17 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     Text(text, Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 }
                 Tool.MOVE -> Text(stringResource(R.string.move_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
+                Tool.DELETE -> Text(stringResource(R.string.delete_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
                 Tool.SELECT -> Unit
             }
 
             // The plan
-            if (show3d) {
+            if (view == ViewMode.THREE_D) {
                 Text(stringResource(R.string.view3d_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
                 Plan3DView(project, visibleCircuit, Modifier.weight(1f).fillMaxWidth())
+            } else if (view == ViewMode.SCHEMATIC) {
+                Text(stringResource(R.string.schematic_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
+                SchematicView(project, Modifier.weight(1f).fillMaxWidth())
             } else Canvas(
                 Modifier
                     .weight(1f)
@@ -307,12 +403,13 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                             detectDragGestures(
                                 onDragStart = { o ->
                                     dragTarget = hitTest(o.x, o.y).let { if (it is Selection.WallSel) Selection.RoomSel(it.roomId) else it }
+                                    if (dragTarget != null) pushUndo(project)
                                 },
                                 onDragEnd = {
                                     // Snap the moved item to the 5 cm grid, then save.
                                     when (val d = dragTarget) {
-                                        is Selection.PinSel -> updatePin(d.pinId) { val s = Geo.snap(Pt(it.x, it.y)); it.copy(x = s.x, y = s.y) }
-                                        is Selection.RoomSel -> updateRoom(d.roomId) {
+                                        is Selection.PinSel -> updatePin(d.pinId, record = false) { val s = Geo.snap(Pt(it.x, it.y)); it.copy(x = s.x, y = s.y) }
+                                        is Selection.RoomSel -> updateRoom(d.roomId, record = false) {
                                             val f = it.points.first()
                                             it.copy(points = Geo.translate(it.points, Geo.snap(f.x) - f.x, Geo.snap(f.y) - f.y))
                                         }
@@ -364,7 +461,7 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
             }
 
             // Details of the selected item
-            if (tool == Tool.SELECT && !show3d) selection?.let { sel ->
+            if (tool == Tool.SELECT && view == ViewMode.PLAN) selection?.let { sel ->
                 SelectionPanel(
                     project = project,
                     selection = sel,
@@ -471,12 +568,11 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
             onDismiss = { dialog = null },
             onOk = { s -> parseNumber(s)?.let { h -> updatePin(d.pinId) { it.copy(heightM = h) } }; dialog = null },
         )
-        is EditorDialog.Ceiling -> TextInputDialog(
-            title = stringResource(R.string.ceiling_height),
-            initial = "%.2f".format(project.ceilingHeightM),
-            numeric = true,
+        is EditorDialog.Ceiling -> SettingsDialog(
+            ceiling = project.ceilingHeightM,
+            mainSwitchA = project.mainSwitchA,
             onDismiss = { dialog = null },
-            onOk = { s -> parseNumber(s)?.let { save(project.copy(ceilingHeightM = it)) }; dialog = null },
+            onOk = { ceiling, main -> save(project.copy(ceilingHeightM = ceiling, mainSwitchA = main)); dialog = null },
         )
         is EditorDialog.EditCircuit -> CircuitDialog(
             initial = d.circuit,
