@@ -52,7 +52,7 @@ class ArMeasureActivity : ComponentActivity(), GLSurfaceView.Renderer {
     private var session: Session? = null
     private var installRequested = false
     private lateinit var surface: GLSurfaceView
-    private lateinit var overlay: MeasureOverlay
+    private lateinit var measureOverlay: MeasureOverlay
     private lateinit var info: TextView
 
     private val background = BackgroundRenderer()
@@ -90,7 +90,7 @@ class ArMeasureActivity : ComponentActivity(), GLSurfaceView.Renderer {
             setRenderer(this@ArMeasureActivity)
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
-        overlay = MeasureOverlay(this)
+        measureOverlay = MeasureOverlay(this)
         info = TextView(this).apply {
             setTextColor(Color.WHITE)
             setBackgroundColor(0x99000000.toInt())
@@ -114,7 +114,7 @@ class ArMeasureActivity : ComponentActivity(), GLSurfaceView.Renderer {
         }
         val root = FrameLayout(this).apply {
             addView(surface)
-            addView(overlay)
+            addView(measureOverlay)
             addView(info, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
                 topMargin = (32 * d).toInt()
             })
@@ -233,7 +233,7 @@ class ArMeasureActivity : ComponentActivity(), GLSurfaceView.Renderer {
         val camera = frame.camera
         if (camera.trackingState != TrackingState.TRACKING) {
             runOnUiThread { info.setText(R.string.ar_searching) }
-            overlay.update(emptyList(), emptyList(), null, false)
+            measureOverlay.update(emptyList(), emptyList(), null, false)
             return
         }
 
@@ -262,7 +262,7 @@ class ArMeasureActivity : ComponentActivity(), GLSurfaceView.Renderer {
         val aimPose = hit?.hitPose
         val liveLen = if (aimPose != null && poses.isNotEmpty()) floorDist(poses.last(), aimPose) else 0f
 
-        overlay.update(
+        measureOverlay.update(
             poses.map { project(it) },
             lengths,
             aimPose?.let { project(it) },
