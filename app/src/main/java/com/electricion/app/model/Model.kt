@@ -85,6 +85,8 @@ data class Project(
     val rooms: List<Room> = emptyList(),
     val pins: List<Pin> = emptyList(),
     val circuits: List<Circuit> = emptyList(),
+    /** The distribution board as built by hand. Null means it is generated from the circuits. */
+    val panel: PanelLayout? = null,
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
@@ -112,3 +114,63 @@ val CircuitPalette: List<Int> = listOf(
     0xFF7CB342.toInt(), // light green
     0xFF3949AB.toInt(), // indigo
 )
+
+/** Modular (DIN-rail) devices that can go into a distribution board. */
+@Serializable
+enum class DeviceKind {
+    MAIN_SWITCH, MCB, RCD, RCBO, SPD, CONTACTOR, IMPULSE_RELAY, STAIR_TIMER, TIME_SWITCH,
+    ENERGY_METER, PHASE_LAMPS, DIN_SOCKET, BELL_TRANSFORMER, N_BAR, PE_BAR, BLANK,
+}
+
+@Serializable
+data class PanelDevice(
+    val id: String = newId(),
+    val kind: DeviceKind,
+    /** Number of poles: 1, 2 (1P+N), 3 or 4 (3P+N). */
+    val poles: Int = 1,
+    val ratingA: Int = 16,
+    /** Tripping curve for breakers: B, C or D. */
+    val curve: String = "C",
+    /** Residual current sensitivity for RCD/RCBO, in mA. */
+    val sensitivityMa: Int = 30,
+    val circuitId: String? = null,
+    val label: String = "",
+    /** DIN rail row, from the top (0). */
+    val row: Int = 0,
+)
+
+@Serializable
+data class PanelLayout(
+    val modulesPerRow: Int = 12,
+    val rows: Int = 2,
+    /** Devices in order; within a row they sit left to right in this order. */
+    val devices: List<PanelDevice> = emptyList(),
+)
+
+/** Width of a device in 18 mm modules. */
+fun PanelDevice.modules(): Int = when (kind) {
+    DeviceKind.MCB -> poles.coerceIn(1, 4)
+    DeviceKind.MAIN_SWITCH, DeviceKind.RCD, DeviceKind.RCBO, DeviceKind.SPD -> if (poles >= 3) 4 else 2
+    DeviceKind.ENERGY_METER -> if (poles >= 3) 4 else 1
+    DeviceKind.CONTACTOR, DeviceKind.TIME_SWITCH, DeviceKind.BELL_TRANSFORMER, DeviceKind.N_BAR, DeviceKind.PE_BAR -> 2
+    DeviceKind.DIN_SOCKET -> 3
+    DeviceKind.IMPULSE_RELAY, DeviceKind.STAIR_TIMER, DeviceKind.PHASE_LAMPS, DeviceKind.BLANK -> 1
+}
+
+/** A new device of this kind with typical settings. */
+fun DeviceKind.newDevice(row: Int): PanelDevice = when (this) {
+    DeviceKind.MAIN_SWITCH -> PanelDevice(kind = this, poles = 2, ratingA = 40, row = row)
+    DeviceKind.MCB -> PanelDevice(kind = this, poles = 1, ratingA = 16, curve = "C", row = row)
+    DeviceKind.RCD -> PanelDevice(kind = this, poles = 2, ratingA = 40, sensitivityMa = 30, row = row)
+    DeviceKind.RCBO -> PanelDevice(kind = this, poles = 2, ratingA = 16, curve = "C", sensitivityMa = 30, row = row)
+    DeviceKind.SPD -> PanelDevice(kind = this, poles = 2, ratingA = 20, row = row)
+    DeviceKind.CONTACTOR -> PanelDevice(kind = this, poles = 2, ratingA = 25, row = row)
+    DeviceKind.IMPULSE_RELAY -> PanelDevice(kind = this, poles = 1, ratingA = 16, row = row)
+    DeviceKind.STAIR_TIMER -> PanelDevice(kind = this, poles = 1, ratingA = 16, row = row)
+    DeviceKind.TIME_SWITCH -> PanelDevice(kind = this, poles = 1, ratingA = 16, row = row)
+    DeviceKind.ENERGY_METER -> PanelDevice(kind = this, poles = 1, ratingA = 63, row = row)
+    DeviceKind.PHASE_LAMPS -> PanelDevice(kind = this, poles = 1, ratingA = 0, row = row)
+    DeviceKind.DIN_SOCKET -> PanelDevice(kind = this, poles = 1, ratingA = 16, row = row)
+    DeviceKind.BELL_TRANSFORMER -> PanelDevice(kind = this, poles = 1, ratingA = 0, row = row)
+    DeviceKind.N_BAR, DeviceKind.PE_BAR, DeviceKind.BLANK -> PanelDevice(kind = this, poles = 1, ratingA = 0, row = row)
+}

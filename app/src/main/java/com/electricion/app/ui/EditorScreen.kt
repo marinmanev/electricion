@@ -94,7 +94,7 @@ enum class Tool { SELECT, DRAW, PIN, OPENING, MEASURE, MOVE, DELETE }
 /** Which value of a door or window is being edited. */
 enum class OpeningField { FROM_START, FROM_END, WIDTH, HEIGHT, SILL }
 
-enum class ViewMode { PLAN, THREE_D, SCHEMATIC }
+enum class ViewMode { PLAN, THREE_D, SCHEMATIC, PANEL }
 
 private sealed interface EditorDialog {
     data class NameRoom(val points: List<Pt>) : EditorDialog
@@ -374,6 +374,7 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     ViewMode.PLAN to R.string.view_plan,
                     ViewMode.THREE_D to R.string.view_3d,
                     ViewMode.SCHEMATIC to R.string.view_schematic,
+                    ViewMode.PANEL to R.string.view_panel,
                 ).forEach { (v, label) ->
                     FilterChip(
                         selected = view == v,
@@ -467,6 +468,8 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
             if (view == ViewMode.THREE_D) {
                 Text(stringResource(R.string.view3d_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
                 Plan3DView(project, visibleCircuit, Modifier.weight(1f).fillMaxWidth())
+            } else if (view == ViewMode.PANEL) {
+                PanelBuilderView(project, onChange = { save(project.copy(panel = it)) }, modifier = Modifier.weight(1f).fillMaxWidth())
             } else if (view == ViewMode.SCHEMATIC) {
                 Text(stringResource(R.string.schematic_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
                 SchematicView(project, Modifier.weight(1f).fillMaxWidth())
