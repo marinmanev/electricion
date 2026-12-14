@@ -69,7 +69,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.mutableStateListOf
 import com.electricion.app.R
 import com.electricion.app.data.ProjectStore
+import com.electricion.app.export.DxfExporter
 import com.electricion.app.export.PdfExporter
+import com.electricion.app.export.PlanPrintAdapter
 import com.electricion.app.geo.Geo
 import com.electricion.app.geo.cableLength
 import com.electricion.app.geo.lightsOf
@@ -280,6 +282,28 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                                         .onFailure { Toast.makeText(context, it.message ?: "PDF", Toast.LENGTH_LONG).show() }
                                 },
                             )
+                            DropdownMenuItem(text = { Text(stringResource(R.string.export_dxf)) }, onClick = {
+                                menuOpen = false
+                                store.save(project)
+                                runCatching { PdfExporter.share(context, DxfExporter.export(context, project), "application/dxf") }
+                                    .onFailure { Toast.makeText(context, it.message ?: "DXF", Toast.LENGTH_LONG).show() }
+                            })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.print)) }, onClick = {
+                                menuOpen = false
+                                store.save(project)
+                                runCatching { PlanPrintAdapter.print(context, project) }
+                                    .onFailure { Toast.makeText(context, it.message ?: "Print", Toast.LENGTH_LONG).show() }
+                            })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.export_project)) }, onClick = {
+                                menuOpen = false
+                                store.save(project)
+                                runCatching {
+                                    val dir = java.io.File(context.cacheDir, "pdf").apply { mkdirs() }
+                                    val f = java.io.File(dir, "${PdfExporter.safeName(project)}.electricion.json")
+                                    f.writeText(store.toJson(project))
+                                    PdfExporter.share(context, f, "application/json")
+                                }.onFailure { Toast.makeText(context, it.message ?: "Export", Toast.LENGTH_LONG).show() }
+                            })
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.settings)) },
                                 leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null) },

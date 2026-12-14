@@ -30,6 +30,14 @@ class ProjectStore(context: Context) {
         tmp.renameTo(file(project.id))
     }
 
+    fun toJson(project: Project): String = json.encodeToString(Project.serializer(), project)
+
+    /** Reads a project file shared from another phone. It gets a new id so it never replaces an existing project. */
+    fun importJson(text: String): Project? =
+        runCatching { json.decodeFromString(Project.serializer(), text) }.getOrNull()
+            ?.copy(id = com.electricion.app.model.newId(), updatedAt = System.currentTimeMillis())
+            ?.also { save(it) }
+
     fun delete(id: String) {
         file(id).delete()
     }

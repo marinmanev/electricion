@@ -1,6 +1,11 @@
 package com.electricion.app.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,11 +45,28 @@ fun ProjectListScreen(store: ProjectStore, onOpen: (String) -> Unit) {
     var projects by remember { mutableStateOf(store.list()) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Project?>(null) }
+    val context = LocalContext.current
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+        val p = text?.let { store.importJson(it) }
+        if (p == null) {
+            Toast.makeText(context, R.string.import_failed, Toast.LENGTH_LONG).show()
+        } else {
+            projects = store.list()
+            Toast.makeText(context, context.getString(R.string.imported, p.name), Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.projects)) },
+                actions = {
+                    TextButton(onClick = { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) {
+                        Text(stringResource(R.string.import_project), color = Color.White)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = Color.White,

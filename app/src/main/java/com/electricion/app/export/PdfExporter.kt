@@ -16,13 +16,24 @@ import com.electricion.app.ui.CabinetRenderer
 import com.electricion.app.ui.ConnectionRenderer
 import com.electricion.app.ui.ViewTransform
 import java.io.File
+import java.io.OutputStream
 
-/** Exports the plan to an A4 landscape PDF: one page with all circuits, then one page per circuit. */
+/**
+ * Exports the project to PDF. Every page fits its drawing to the page size, so any paper works
+ * (A4 landscape by default; printing passes the printer's paper size).
+ */
 object PdfExporter {
-    private const val W = 842
-    private const val H = 595
-
     fun export(context: Context, project: Project): File {
+        val dir = File(context.cacheDir, "pdf").apply { mkdirs() }
+        val file = File(dir, "${safeName(project)}.pdf")
+        file.outputStream().use { write(context, project, it) }
+        return file
+    }
+
+    fun safeName(project: Project) = project.name.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").ifBlank { "plan" }
+
+    /** Writes the PDF with pages of [W] x [H] points (1/72 inch). */
+    fun write(context: Context, project: Project, out: OutputStream, W: Int = 842, H: Int = 595) {
         val doc = PdfDocument()
         val renderer = PlanRenderer(density = 0.9f)
         val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16f; isFakeBoldText = true }
@@ -142,18 +153,14 @@ object PdfExporter {
             doc.finishPage(pg)
         }
 
-        val dir = File(context.cacheDir, "pdf").apply { mkdirs() }
-        val safe = project.name.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").ifBlank { "plan" }
-        val file = File(dir, "$safe.pdf")
-        file.outputStream().use { doc.writeTo(it) }
+        doc.writeTo(out)
         doc.close()
-        return file
     }
 
-    fun share(context: Context, file: File) {
+    fun share(context: Context, file: File, mime: String = "application/pdf") {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

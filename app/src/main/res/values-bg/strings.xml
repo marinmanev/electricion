@@ -102,4 +102,10 @@
     <string name="board_front">Изглед на таблото</string>
     <string name="board_modules">%1$d модула · препоръчително табло: %2$d модула</string>
     <string name="pdf_connections">Схеми на свързване</string>
+    <string name="export_dxf">Експорт в CAD файл (DXF)</string>
+    <string name="print">Печат</string>
+    <string name="export_project">Експорт на файл с проекта</string>
+    <string name="import_project">Импорт на файл с проект</string>
+    <string name="import_failed">Този файл не е проект на Electricion.</string>
+    <string name="imported">Импортиран "%1$s"</string>
 </resources>

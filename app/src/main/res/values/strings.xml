@@ -102,4 +102,10 @@
     <string name="board_front">Board front view</string>
     <string name="board_modules">%1$d modules · suggested enclosure: %2$d modules</string>
     <string name="pdf_connections">Connection diagrams</string>
+    <string name="export_dxf">Export CAD file (DXF)</string>
+    <string name="print">Print</string>
+    <string name="export_project">Export project file</string>
+    <string name="import_project">Import project file</string>
+    <string name="import_failed">This file is not an Electricion project.</string>
+    <string name="imported">Imported "%1$s"</string>
 </resources>
