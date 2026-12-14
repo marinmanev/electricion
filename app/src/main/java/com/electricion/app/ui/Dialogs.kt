@@ -119,3 +119,38 @@ fun CircuitDialog(
         },
     )
 }
+
+/** Corner names used on the plan: A, B, C, … */
+fun cornerName(i: Int): String = ('A' + i % 26).toString() + if (i >= 26) (i / 26).toString() else ""
+
+/** One step of walking round a room: type the real length of one wall, then go to the next. */
+@Composable
+fun WallMeasureDialog(
+    title: String,
+    initial: String,
+    isLast: Boolean,
+    onDismiss: () -> Unit,
+    onNext: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    val valid = parseNumber(text)?.let { it > 0f } == true
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.wall_length)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = valid, onClick = { onNext(text.trim()) }) {
+                Text(stringResource(if (isLast) R.string.done else R.string.next))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}

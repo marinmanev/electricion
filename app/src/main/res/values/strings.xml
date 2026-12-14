@@ -17,8 +17,7 @@
     <string name="tool_draw">Draw room</string>
     <string name="tool_pin">Place point</string>
     <string name="tool_move">Move</string>
-    <string name="measure_ar">Measure with camera</string>
-    <string name="draw_hint">Tap corners. Walls snap straight. Tap the first corner to close.</string>
+    <string name="draw_hint">Tap the corners to sketch the room shape. Tap the first corner to close it, then type the real length of each wall.</string>
     <string name="move_hint">Drag a room or a point to move it.</string>
     <string name="undo_point">Undo</string>
     <string name="finish_room">Finish room</string>
@@ -61,13 +60,14 @@
     <string name="pdf_totals">Sockets: %1$d · Switches: %2$d · Lights: %3$d · Boxes: %4$d</string>
     <string name="pdf_cable_note">Cable lengths are estimates: right-angle runs 30 cm below the ceiling, plus 10%%.</string>
 
-    <string name="ar_searching">Move the phone slowly so it can find the floor and walls.</string>
-    <string name="ar_aim">Aim the cross at a room corner and tap Add corner. Any height works, only the floor position counts.</string>
-    <string name="ar_status">Corners: %1$d · this wall: %2$.2f m</string>
-    <string name="ar_add">Add corner</string>
-    <string name="ar_undo">Undo</string>
-    <string name="ar_finish">Finish</string>
-    <string name="ar_need_three">Add at least 3 corners.</string>
-    <string name="ar_unavailable">Camera measuring is not available on this phone: %1$s</string>
-    <string name="ar_camera_denied">Camera permission is needed to measure.</string>
+    <string name="tool_measure">Measure</string>
+    <string name="measure_hint">Tap two points to measure between them. Corners and points snap.</string>
+    <string name="measure_result">%1$.2f m  (across %2$.2f m, down %3$.2f m)</string>
+    <string name="measure_walls">Measure walls</string>
+    <string name="measure_wall_title">Wall %1$s → %2$s  (%3$d of %4$d)</string>
+    <string name="next">Next</string>
+    <string name="done">Done</string>
+    <string name="view_3d">3D</string>
+    <string name="view_2d">2D</string>
+    <string name="view3d_hint">Drag to rotate, pinch to zoom.</string>
 </resources>

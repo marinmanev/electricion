@@ -17,8 +17,7 @@
     <string name="tool_draw">Чертай стая</string>
     <string name="tool_pin">Постави точка</string>
     <string name="tool_move">Премести</string>
-    <string name="measure_ar">Измери с камерата</string>
-    <string name="draw_hint">Докоснете ъглите. Стените стават прави. Докоснете първия ъгъл, за да затворите.</string>
+    <string name="draw_hint">Докоснете ъглите, за да скицирате формата на стаята. Докоснете първия ъгъл, за да я затворите, после въведете реалната дължина на всяка стена.</string>
     <string name="move_hint">Плъзнете стая или точка, за да я преместите.</string>
     <string name="undo_point">Назад</string>
     <string name="finish_room">Готова стая</string>
@@ -61,13 +60,14 @@
     <string name="pdf_totals">Контакти: %1$d · Ключове: %2$d · Осветление: %3$d · Кутии: %4$d</string>
     <string name="pdf_cable_note">Дължините на кабелите са приблизителни: трасета под прав ъгъл на 30 см под тавана, плюс 10%%.</string>
 
-    <string name="ar_searching">Движете телефона бавно, за да открие пода и стените.</string>
-    <string name="ar_aim">Насочете кръстчето към ъгъл на стаята и натиснете Добави ъгъл. Височината няма значение, брои се само мястото на пода.</string>
-    <string name="ar_status">Ъгли: %1$d · тази стена: %2$.2f м</string>
-    <string name="ar_add">Добави ъгъл</string>
-    <string name="ar_undo">Назад</string>
-    <string name="ar_finish">Готово</string>
-    <string name="ar_need_three">Добавете поне 3 ъгъла.</string>
-    <string name="ar_unavailable">Измерването с камера не се поддържа на този телефон: %1$s</string>
-    <string name="ar_camera_denied">Нужно е разрешение за камерата, за да се измерва.</string>
+    <string name="tool_measure">Измери</string>
+    <string name="measure_hint">Докоснете две точки, за да измерите разстоянието. Прилепва към ъгли и точки.</string>
+    <string name="measure_result">%1$.2f м  (хоризонтално %2$.2f м, вертикално %3$.2f м)</string>
+    <string name="measure_walls">Измери стените</string>
+    <string name="measure_wall_title">Стена %1$s → %2$s  (%3$d от %4$d)</string>
+    <string name="next">Напред</string>
+    <string name="done">Готово</string>
+    <string name="view_3d">3D</string>
+    <string name="view_2d">2D</string>
+    <string name="view3d_hint">Плъзнете за завъртане, разтворете с два пръста за мащаб.</string>
 </resources>

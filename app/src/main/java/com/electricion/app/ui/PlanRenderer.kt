@@ -73,6 +73,11 @@ class PlanRenderer(private val density: Float) {
     private val routePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
     private val pinStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val pinFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD81B60.toInt(); style = Paint.Style.STROKE }
+    private val cornerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E3A5F.toInt() }
+    private val cornerText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true; textSize = 11f * 2f
+    }
     private val draftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E88E5.toInt(); style = Paint.Style.STROKE }
 
     fun draw(
@@ -86,12 +91,17 @@ class PlanRenderer(private val density: Float) {
         showGrid: Boolean = true,
         width: Float = c.width.toFloat(),
         height: Float = c.height.toFloat(),
+        /** A point-to-point measurement: start, and end once the second point is tapped. */
+        measure: Pair<Pt, Pt?>? = null,
+        /** Room whose corners get letters (A, B, C…), e.g. while its walls are being measured. */
+        labelRoomId: String? = null,
     ) {
         if (showGrid) drawGrid(c, t, width, height)
 
         wallPaint.strokeWidth = max(dp(3f), 0.10f * t.scale).coerceAtMost(dp(10f))
         dimText.textSize = dp(11f)
         roomText.textSize = dp(13f)
+        cornerText.textSize = dp(11f)
 
         // Rooms
         for (room in p.rooms) {
@@ -159,6 +169,36 @@ class PlanRenderer(private val density: Float) {
             val faded = visibleCircuit != null && pin.circuitId != visibleCircuit && pin.type != PinType.PANEL
             val selected = selection is Selection.PinSel && selection.pinId == pin.id
             drawPin(c, t, pin, col, if (faded) 50 else 255, selected)
+        }
+
+        // Corner letters
+        p.rooms.find { it.id == labelRoomId }?.let { room ->
+            val ce = Geo.centroid(room.points)
+            room.points.forEachIndexed { i, pt ->
+                // Put the letter just outside the corner.
+                val dx = pt.x - ce.x
+                val dy = pt.y - ce.y
+                val l = kotlin.math.hypot(dx, dy).coerceAtLeast(0.001f)
+                val lx = t.sx(pt.x) + dx / l * dp(14f)
+                val ly = t.sy(pt.y) + dy / l * dp(14f)
+                c.drawCircle(lx, ly - dp(4f), dp(9f), cornerBg)
+                c.drawText(com.electricion.app.ui.cornerName(i), lx, ly, cornerText)
+            }
+        }
+
+        // Point-to-point measurement
+        measure?.let { (a, b) ->
+            measurePaint.strokeWidth = dp(2.5f)
+            measurePaint.pathEffect = DashPathEffect(floatArrayOf(dp(8f), dp(5f)), 0f)
+            pinFill.color = 0xFFD81B60.toInt(); pinFill.alpha = 255
+            c.drawCircle(t.sx(a.x), t.sy(a.y), dp(5f), pinFill)
+            if (b != null) {
+                c.drawLine(t.sx(a.x), t.sy(a.y), t.sx(b.x), t.sy(b.y), measurePaint)
+                c.drawCircle(t.sx(b.x), t.sy(b.y), dp(5f), pinFill)
+                dimText.textSize = dp(14f)
+                drawDim(c, t, a, b)
+                dimText.textSize = dp(11f)
+            }
         }
 
         // Room being drawn

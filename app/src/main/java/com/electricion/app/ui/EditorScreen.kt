@@ -1,11 +1,7 @@
 package com.electricion.app.ui
 
-import android.app.Activity
-import android.content.Intent
 import android.graphics.RectF
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +42,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,7 +61,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.electricion.app.R
-import com.electricion.app.ar.ArMeasureActivity
 import com.electricion.app.data.ProjectStore
 import com.electricion.app.export.PdfExporter
 import com.electricion.app.geo.Geo
@@ -78,12 +74,13 @@ import com.electricion.app.model.Pt
 import com.electricion.app.model.Room
 import com.electricion.app.model.defaultHeight
 
-enum class Tool { SELECT, DRAW, PIN, MOVE }
+enum class Tool { SELECT, DRAW, PIN, MEASURE, MOVE }
 
 private sealed interface EditorDialog {
     data class NameRoom(val points: List<Pt>) : EditorDialog
     data class RenameRoom(val roomId: String) : EditorDialog
     data class WallLength(val roomId: String, val index: Int) : EditorDialog
+    data class MeasureWall(val roomId: String, val index: Int) : EditorDialog
     data class PinHeight(val pinId: String) : EditorDialog
     data class EditCircuit(val circuit: Circuit, val isNew: Boolean) : EditorDialog
     data object Circuits : EditorDialog
@@ -118,6 +115,8 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
     var transform by remember { mutableStateOf<ViewTransform?>(null) }
     var dialog by remember { mutableStateOf<EditorDialog?>(null) }
     var dragTarget by remember { mutableStateOf<Selection?>(null) }
+    var measure by remember { mutableStateOf<Pair<Pt, Pt?>?>(null) }
+    var show3d by remember { mutableStateOf(false) }
 
     fun save(p: Project) {
         val np = p.copy(updatedAt = System.currentTimeMillis())
@@ -131,24 +130,6 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
     fun newCircuit(): Circuit {
         val n = project.circuits.size
         return Circuit(name = context.getString(R.string.circuit_default, n + 1), color = CircuitPalette[n % CircuitPalette.size])
-    }
-
-    val arLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val data = res.data
-        if (res.resultCode == Activity.RESULT_OK && data != null) {
-            val xs = data.getFloatArrayExtra(ArMeasureActivity.EXTRA_XS)
-            val ys = data.getFloatArrayExtra(ArMeasureActivity.EXTRA_YS)
-            if (xs != null && ys != null && xs.size >= 3 && xs.size == ys.size) {
-                var pts = Geo.alignFirstWall(xs.indices.map { Pt(xs[it], ys[it]) })
-                    .map { Pt(Geo.snap(it.x, 0.01f), Geo.snap(it.y, 0.01f)) }
-                // Put the new room to the right of the rooms already drawn.
-                val existing = project.rooms.flatMap { it.points }
-                val dx = (existing.maxOfOrNull { it.x }?.plus(0.5f) ?: 0f) - pts.minOf { it.x }
-                val dy = (existing.minOfOrNull { it.y } ?: 0f) - pts.minOf { it.y }
-                pts = Geo.translate(pts, dx, dy)
-                dialog = EditorDialog.NameRoom(pts)
-            }
-        }
     }
 
     fun hitTest(px: Float, py: Float): Selection? {
@@ -199,6 +180,14 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                 )
                 save(project.copy(pins = project.pins + pin))
             }
+            Tool.MEASURE -> {
+                // Snap to the nearest room corner or electrical point, otherwise to the grid.
+                val snapR = 20 * density / t.scale
+                val targets = project.rooms.flatMap { it.points } + project.pins.map { Pt(it.x, it.y) }
+                val p = targets.minByOrNull { Geo.dist(it, w) }?.takeIf { Geo.dist(it, w) < snapR } ?: Geo.snap(w)
+                val m = measure
+                measure = if (m == null || m.second != null) p to null else m.first to p
+            }
             Tool.MOVE -> Unit
         }
     }
@@ -213,6 +202,9 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     }
                 },
                 actions = {
+                    TextButton(onClick = { show3d = !show3d }) {
+                        Text(stringResource(if (show3d) R.string.view_2d else R.string.view_3d), color = Color.White)
+                    }
                     TextButton(onClick = { dialog = EditorDialog.Circuits }) { Text(stringResource(R.string.circuits), color = Color.White) }
                     IconButton(onClick = {
                         runCatching { PdfExporter.share(context, PdfExporter.export(context, project)) }
@@ -239,6 +231,7 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     Tool.SELECT to R.string.tool_select,
                     Tool.DRAW to R.string.tool_draw,
                     Tool.PIN to R.string.tool_pin,
+                    Tool.MEASURE to R.string.tool_measure,
                     Tool.MOVE to R.string.tool_move,
                 ).forEach { (t, label) ->
                     FilterChip(
@@ -247,6 +240,8 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                             tool = t
                             if (t != Tool.DRAW) draft = emptyList()
                             if (t != Tool.SELECT) selection = null
+                            if (t != Tool.MEASURE) measure = null
+                            show3d = false
                         },
                         label = { Text(stringResource(label)) },
                     )
@@ -264,9 +259,6 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                         OutlinedButton(enabled = draft.size >= 3, onClick = { dialog = EditorDialog.NameRoom(draft) }) {
                             Text(stringResource(R.string.finish_room))
                         }
-                        Button(onClick = { arLauncher.launch(Intent(context, ArMeasureActivity::class.java)) }) {
-                            Text(stringResource(R.string.measure_ar))
-                        }
                     }
                 }
                 Tool.PIN -> Column(Modifier.padding(horizontal = 8.dp)) {
@@ -281,12 +273,25 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                         })
                     }
                 }
+                Tool.MEASURE -> {
+                    val m = measure
+                    val b = m?.second
+                    val text = if (m != null && b != null) {
+                        stringResource(R.string.measure_result, Geo.dist(m.first, b), kotlin.math.abs(b.x - m.first.x), kotlin.math.abs(b.y - m.first.y))
+                    } else {
+                        stringResource(R.string.measure_hint)
+                    }
+                    Text(text, Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                }
                 Tool.MOVE -> Text(stringResource(R.string.move_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
                 Tool.SELECT -> Unit
             }
 
             // The plan
-            Canvas(
+            if (show3d) {
+                Text(stringResource(R.string.view3d_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
+                Plan3DView(project, visibleCircuit, Modifier.weight(1f).fillMaxWidth())
+            } else Canvas(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -345,17 +350,27 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     renderer.draw(
                         it.nativeCanvas, project, t, visibleCircuit, selection, draft,
                         width = size.width, height = size.height,
+                        measure = measure,
+                        labelRoomId = when (val d = dialog) {
+                            is EditorDialog.MeasureWall -> d.roomId
+                            else -> when (val sel = selection) {
+                                is Selection.RoomSel -> sel.roomId
+                                is Selection.WallSel -> sel.roomId
+                                else -> null
+                            }
+                        },
                     )
                 }
             }
 
             // Details of the selected item
-            if (tool == Tool.SELECT) selection?.let { sel ->
+            if (tool == Tool.SELECT && !show3d) selection?.let { sel ->
                 SelectionPanel(
                     project = project,
                     selection = sel,
                     onEditWall = { r, i -> dialog = EditorDialog.WallLength(r, i) },
                     onRenameRoom = { dialog = EditorDialog.RenameRoom(it) },
+                    onMeasureWalls = { dialog = EditorDialog.MeasureWall(it, 0) },
                     onStraighten = { id -> updateRoom(id) { it.copy(points = Geo.straighten(it.points)) } },
                     onDeleteRoom = { id -> save(project.copy(rooms = project.rooms.filter { it.id != id })); selection = null },
                     onPinHeight = { dialog = EditorDialog.PinHeight(it) },
@@ -394,9 +409,12 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
             initial = stringResource(R.string.room_default, project.rooms.size + 1),
             onDismiss = { dialog = null },
             onOk = { name ->
-                save(project.copy(rooms = project.rooms + Room(name = name, points = d.points)))
+                val room = Room(name = name, points = d.points)
+                save(project.copy(rooms = project.rooms + room))
                 draft = emptyList()
-                dialog = null
+                selection = Selection.RoomSel(room.id)
+                // Walk round the room so each wall gets its real length.
+                dialog = EditorDialog.MeasureWall(room.id, 0)
             },
         )
         is EditorDialog.RenameRoom -> TextInputDialog(
@@ -421,6 +439,29 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                         dialog = null
                     },
                 )
+            }
+        }
+        is EditorDialog.MeasureWall -> {
+            val room = project.rooms.find { it.id == d.roomId }
+            if (room == null || d.index >= room.points.size) {
+                dialog = null
+            } else {
+                val n = room.points.size
+                val cur = Geo.dist(room.points[d.index], room.points[(d.index + 1) % n])
+                key(d) {
+                    WallMeasureDialog(
+                        title = stringResource(R.string.measure_wall_title, cornerName(d.index), cornerName((d.index + 1) % n), d.index + 1, n),
+                        initial = "%.2f".format(cur),
+                        isLast = d.index == n - 1,
+                        onDismiss = { dialog = null },
+                        onNext = { s ->
+                            parseNumber(s)?.let { len ->
+                                if (kotlin.math.abs(len - cur) > 0.001f) updateRoom(d.roomId) { it.copy(points = Geo.stretchWall(it.points, d.index, len)) }
+                            }
+                            dialog = if (d.index + 1 < n) EditorDialog.MeasureWall(d.roomId, d.index + 1) else null
+                        },
+                    )
+                }
             }
         }
         is EditorDialog.PinHeight -> TextInputDialog(
@@ -518,6 +559,7 @@ private fun SelectionPanel(
     selection: Selection,
     onEditWall: (String, Int) -> Unit,
     onRenameRoom: (String) -> Unit,
+    onMeasureWalls: (String) -> Unit,
     onStraighten: (String) -> Unit,
     onDeleteRoom: (String) -> Unit,
     onPinHeight: (String) -> Unit,
@@ -533,7 +575,7 @@ private fun SelectionPanel(
                     if (selection.index >= room.points.size) return@Column
                     val len = Geo.dist(room.points[selection.index], room.points[(selection.index + 1) % room.points.size])
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.wall_info, len), Modifier.weight(1f))
+                        Text(cornerName(selection.index) + "→" + cornerName((selection.index + 1) % room.points.size) + "  " + stringResource(R.string.wall_info, len), Modifier.weight(1f))
                         Button(onClick = { onEditWall(room.id, selection.index) }) { Text(stringResource(R.string.edit_length)) }
                     }
                 }
@@ -541,6 +583,7 @@ private fun SelectionPanel(
                     val room = project.rooms.find { it.id == selection.roomId } ?: return@Column
                     Text(stringResource(R.string.room_info, room.name, Geo.area(room.points), Geo.perimeter(room.points)))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(onClick = { onMeasureWalls(room.id) }) { Text(stringResource(R.string.measure_walls)) }
                         OutlinedButton(onClick = { onRenameRoom(room.id) }) { Text(stringResource(R.string.rename)) }
                         OutlinedButton(onClick = { onStraighten(room.id) }) { Text(stringResource(R.string.straighten)) }
                         OutlinedButton(onClick = { onDeleteRoom(room.id) }) { Text(stringResource(R.string.delete)) }
