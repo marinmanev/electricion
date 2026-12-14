@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Electricion</string>
+    <string name="projects">Апартаменти</string>
+    <string name="new_project">Нов апартамент</string>
+    <string name="no_projects">Все още няма апартаменти. Натиснете +, за да започнете.</string>
+    <string name="name">Име</string>
+    <string name="ok">ОК</string>
+    <string name="cancel">Отказ</string>
+    <string name="delete">Изтрий</string>
+    <string name="delete_confirm">Да се изтрие ли \"%1$s\"? Това не може да се отмени.</string>
+    <string name="back">Назад</string>
+    <string name="rename">Преименувай</string>
+    <string name="summary_line">%1$d стаи · %2$d точки · %3$d кръга</string>
+
+    <string name="tool_select">Избор</string>
+    <string name="tool_draw">Чертай стая</string>
+    <string name="tool_pin">Постави точка</string>
+    <string name="tool_move">Премести</string>
+    <string name="measure_ar">Измери с камерата</string>
+    <string name="draw_hint">Докоснете ъглите. Стените стават прави. Докоснете първия ъгъл, за да затворите.</string>
+    <string name="move_hint">Плъзнете стая или точка, за да я преместите.</string>
+    <string name="undo_point">Назад</string>
+    <string name="finish_room">Готова стая</string>
+    <string name="room_name">Име на стаята</string>
+    <string name="room_default">Стая %1$d</string>
+    <string name="wall_length">Дължина на стената (м)</string>
+    <string name="wall_info">Стена: %1$.2f м</string>
+    <string name="edit_length">Промени дължина</string>
+    <string name="room_info">%1$s · %2$.2f м² · периметър %3$.2f м</string>
+    <string name="straighten">Изправи ъглите</string>
+    <string name="height_m">Височина от пода (м)</string>
+    <string name="pin_info">%1$s · височина %2$.2f м</string>
+    <string name="circuit">Кръг</string>
+    <string name="no_circuit">Без кръг</string>
+    <string name="ceiling_height">Височина на тавана (м)</string>
+
+    <string name="pin_socket">Контакт</string>
+    <string name="pin_switch">Ключ</string>
+    <string name="pin_light">Осветление</string>
+    <string name="pin_junction">Разклонителна кутия</string>
+    <string name="pin_panel">Ел. табло</string>
+
+    <string name="circuits">Токови кръгове</string>
+    <string name="all_circuits">Всички</string>
+    <string name="add_circuit">Добави кръг</string>
+    <string name="edit_circuit">Редактирай кръг</string>
+    <string name="circuit_name">Име на кръга</string>
+    <string name="breaker_a">Предпазител (A)</string>
+    <string name="cable_type">Кабел</string>
+    <string name="colour">Цвят</string>
+    <string name="circuit_summary">%1$dA · %2$s · %3$d точки · ~%4$.1f м кабел</string>
+    <string name="circuit_default">Кръг %1$d</string>
+    <string name="no_panel_hint">Поставете ел. табло, за да се изчисли дължината на кабелите.</string>
+    <string name="settings">Настройки на апартамента</string>
+
+    <string name="export_pdf">Експорт в PDF</string>
+    <string name="share_pdf">Сподели плана</string>
+    <string name="pdf_all">Всички кръгове</string>
+    <string name="pdf_legend">Легенда</string>
+    <string name="pdf_totals">Контакти: %1$d · Ключове: %2$d · Осветление: %3$d · Кутии: %4$d</string>
+    <string name="pdf_cable_note">Дължините на кабелите са приблизителни: трасета под прав ъгъл на 30 см под тавана, плюс 10%%.</string>
+
+    <string name="ar_searching">Движете телефона бавно, за да открие пода и стените.</string>
+    <string name="ar_aim">Насочете кръстчето към ъгъл на стаята и натиснете Добави ъгъл. Височината няма значение, брои се само мястото на пода.</string>
+    <string name="ar_status">Ъгли: %1$d · тази стена: %2$.2f м</string>
+    <string name="ar_add">Добави ъгъл</string>
+    <string name="ar_undo">Назад</string>
+    <string name="ar_finish">Готово</string>
+    <string name="ar_need_three">Добавете поне 3 ъгъла.</string>
+    <string name="ar_unavailable">Измерването с камера не се поддържа на този телефон: %1$s</string>
+    <string name="ar_camera_denied">Нужно е разрешение за камерата, за да се измерва.</string>
+</resources>

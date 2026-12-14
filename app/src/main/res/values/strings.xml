@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Electricion</string>
+    <string name="projects">Apartments</string>
+    <string name="new_project">New apartment</string>
+    <string name="no_projects">No apartments yet. Tap + to start one.</string>
+    <string name="name">Name</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="delete_confirm">Delete \"%1$s\"? This cannot be undone.</string>
+    <string name="back">Back</string>
+    <string name="rename">Rename</string>
+    <string name="summary_line">%1$d rooms · %2$d points · %3$d circuits</string>
+
+    <string name="tool_select">Select</string>
+    <string name="tool_draw">Draw room</string>
+    <string name="tool_pin">Place point</string>
+    <string name="tool_move">Move</string>
+    <string name="measure_ar">Measure with camera</string>
+    <string name="draw_hint">Tap corners. Walls snap straight. Tap the first corner to close.</string>
+    <string name="move_hint">Drag a room or a point to move it.</string>
+    <string name="undo_point">Undo</string>
+    <string name="finish_room">Finish room</string>
+    <string name="room_name">Room name</string>
+    <string name="room_default">Room %1$d</string>
+    <string name="wall_length">Wall length (m)</string>
+    <string name="wall_info">Wall: %1$.2f m</string>
+    <string name="edit_length">Edit length</string>
+    <string name="room_info">%1$s · %2$.2f m² · perimeter %3$.2f m</string>
+    <string name="straighten">Straighten corners</string>
+    <string name="height_m">Height from floor (m)</string>
+    <string name="pin_info">%1$s · height %2$.2f m</string>
+    <string name="circuit">Circuit</string>
+    <string name="no_circuit">No circuit</string>
+    <string name="ceiling_height">Ceiling height (m)</string>
+
+    <string name="pin_socket">Socket</string>
+    <string name="pin_switch">Switch</string>
+    <string name="pin_light">Light</string>
+    <string name="pin_junction">Junction box</string>
+    <string name="pin_panel">Distribution board</string>
+
+    <string name="circuits">Circuits</string>
+    <string name="all_circuits">All</string>
+    <string name="add_circuit">Add circuit</string>
+    <string name="edit_circuit">Edit circuit</string>
+    <string name="circuit_name">Circuit name</string>
+    <string name="breaker_a">Breaker (A)</string>
+    <string name="cable_type">Cable</string>
+    <string name="colour">Colour</string>
+    <string name="circuit_summary">%1$dA · %2$s · %3$d points · ~%4$.1f m cable</string>
+    <string name="circuit_default">Circuit %1$d</string>
+    <string name="no_panel_hint">Place a distribution board so cable lengths can be estimated.</string>
+    <string name="settings">Apartment settings</string>
+
+    <string name="export_pdf">Export PDF</string>
+    <string name="share_pdf">Share plan</string>
+    <string name="pdf_all">All circuits</string>
+    <string name="pdf_legend">Legend</string>
+    <string name="pdf_totals">Sockets: %1$d · Switches: %2$d · Lights: %3$d · Boxes: %4$d</string>
+    <string name="pdf_cable_note">Cable lengths are estimates: right-angle runs 30 cm below the ceiling, plus 10%%.</string>
+
+    <string name="ar_searching">Move the phone slowly so it can find the floor and walls.</string>
+    <string name="ar_aim">Aim the cross at a room corner and tap Add corner. Any height works, only the floor position counts.</string>
+    <string name="ar_status">Corners: %1$d · this wall: %2$.2f m</string>
+    <string name="ar_add">Add corner</string>
+    <string name="ar_undo">Undo</string>
+    <string name="ar_finish">Finish</string>
+    <string name="ar_need_three">Add at least 3 corners.</string>
+    <string name="ar_unavailable">Camera measuring is not available on this phone: %1$s</string>
+    <string name="ar_camera_denied">Camera permission is needed to measure.</string>
+</resources>

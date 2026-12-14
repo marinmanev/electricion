@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- room outline -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3"
+        android:pathData="M34,34 L74,34 L74,74 L34,74 Z" />
+    <!-- lightning bolt -->
+    <path android:fillColor="#FFFFC107"
+        android:pathData="M58,38 L44,58 L53,58 L49,70 L64,50 L55,50 Z" />
+</vector>

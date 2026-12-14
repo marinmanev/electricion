@@ -1,0 +1,564 @@
+package com.electricion.app.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.RectF
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.electricion.app.R
+import com.electricion.app.ar.ArMeasureActivity
+import com.electricion.app.data.ProjectStore
+import com.electricion.app.export.PdfExporter
+import com.electricion.app.geo.Geo
+import com.electricion.app.geo.cableLength
+import com.electricion.app.model.Circuit
+import com.electricion.app.model.CircuitPalette
+import com.electricion.app.model.Pin
+import com.electricion.app.model.PinType
+import com.electricion.app.model.Project
+import com.electricion.app.model.Pt
+import com.electricion.app.model.Room
+import com.electricion.app.model.defaultHeight
+
+enum class Tool { SELECT, DRAW, PIN, MOVE }
+
+private sealed interface EditorDialog {
+    data class NameRoom(val points: List<Pt>) : EditorDialog
+    data class RenameRoom(val roomId: String) : EditorDialog
+    data class WallLength(val roomId: String, val index: Int) : EditorDialog
+    data class PinHeight(val pinId: String) : EditorDialog
+    data class EditCircuit(val circuit: Circuit, val isNew: Boolean) : EditorDialog
+    data object Circuits : EditorDialog
+    data object Ceiling : EditorDialog
+}
+
+@Composable
+fun PinType.label(): String = stringResource(
+    when (this) {
+        PinType.SOCKET -> R.string.pin_socket
+        PinType.SWITCH -> R.string.pin_switch
+        PinType.LIGHT -> R.string.pin_light
+        PinType.JUNCTION_BOX -> R.string.pin_junction
+        PinType.PANEL -> R.string.pin_panel
+    },
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val renderer = remember(density) { PlanRenderer(density) }
+
+    var project by remember { mutableStateOf(store.load(projectId) ?: Project(id = projectId, name = "?")) }
+    var tool by remember { mutableStateOf(Tool.SELECT) }
+    var pinType by remember { mutableStateOf(PinType.SOCKET) }
+    var activeCircuit by remember { mutableStateOf(project.circuits.firstOrNull()?.id) }
+    var visibleCircuit by remember { mutableStateOf<String?>(null) }
+    var draft by remember { mutableStateOf(listOf<Pt>()) }
+    var selection by remember { mutableStateOf<Selection?>(null) }
+    var transform by remember { mutableStateOf<ViewTransform?>(null) }
+    var dialog by remember { mutableStateOf<EditorDialog?>(null) }
+    var dragTarget by remember { mutableStateOf<Selection?>(null) }
+
+    fun save(p: Project) {
+        val np = p.copy(updatedAt = System.currentTimeMillis())
+        project = np
+        store.save(np)
+    }
+
+    fun updateRoom(id: String, f: (Room) -> Room) = save(project.copy(rooms = project.rooms.map { if (it.id == id) f(it) else it }))
+    fun updatePin(id: String, f: (Pin) -> Pin) = save(project.copy(pins = project.pins.map { if (it.id == id) f(it) else it }))
+
+    fun newCircuit(): Circuit {
+        val n = project.circuits.size
+        return Circuit(name = context.getString(R.string.circuit_default, n + 1), color = CircuitPalette[n % CircuitPalette.size])
+    }
+
+    val arLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val data = res.data
+        if (res.resultCode == Activity.RESULT_OK && data != null) {
+            val xs = data.getFloatArrayExtra(ArMeasureActivity.EXTRA_XS)
+            val ys = data.getFloatArrayExtra(ArMeasureActivity.EXTRA_YS)
+            if (xs != null && ys != null && xs.size >= 3 && xs.size == ys.size) {
+                var pts = Geo.alignFirstWall(xs.indices.map { Pt(xs[it], ys[it]) })
+                    .map { Pt(Geo.snap(it.x, 0.01f), Geo.snap(it.y, 0.01f)) }
+                // Put the new room to the right of the rooms already drawn.
+                val existing = project.rooms.flatMap { it.points }
+                val dx = (existing.maxOfOrNull { it.x }?.plus(0.5f) ?: 0f) - pts.minOf { it.x }
+                val dy = (existing.minOfOrNull { it.y } ?: 0f) - pts.minOf { it.y }
+                pts = Geo.translate(pts, dx, dy)
+                dialog = EditorDialog.NameRoom(pts)
+            }
+        }
+    }
+
+    fun hitTest(px: Float, py: Float): Selection? {
+        val t = transform ?: return null
+        val w = t.toWorld(px, py)
+        val pinR = 24 * density / t.scale
+        project.pins.minByOrNull { Geo.dist(Pt(it.x, it.y), w) }?.let {
+            if (Geo.dist(Pt(it.x, it.y), w) < pinR) return Selection.PinSel(it.id)
+        }
+        var best: Selection? = null
+        var bestD = 16 * density / t.scale
+        for (room in project.rooms) {
+            val pts = room.points
+            for (i in pts.indices) {
+                val d = Geo.distToSegment(w, pts[i], pts[(i + 1) % pts.size])
+                if (d < bestD) {
+                    bestD = d
+                    best = Selection.WallSel(room.id, i)
+                }
+            }
+        }
+        if (best != null) return best
+        project.rooms.lastOrNull { Geo.pointInPolygon(w, it.points) }?.let { return Selection.RoomSel(it.id) }
+        return null
+    }
+
+    fun onTap(o: Offset) {
+        val t = transform ?: return
+        val w = t.toWorld(o.x, o.y)
+        when (tool) {
+            Tool.SELECT -> selection = hitTest(o.x, o.y)
+            Tool.DRAW -> {
+                val snapR = 20 * density / t.scale
+                if (draft.size >= 3 && Geo.dist(w, draft[0]) < snapR) {
+                    dialog = EditorDialog.NameRoom(draft)
+                    return
+                }
+                // Snap to a corner of an existing room so neighbouring rooms share walls.
+                val corner = project.rooms.flatMap { it.points }.minByOrNull { Geo.dist(it, w) }?.takeIf { Geo.dist(it, w) < snapR }
+                draft = draft + (corner ?: Geo.snapOrtho(draft.lastOrNull(), w))
+            }
+            Tool.PIN -> {
+                val p = Geo.snap(w)
+                val pin = Pin(
+                    type = pinType, x = p.x, y = p.y,
+                    heightM = pinType.defaultHeight(project.ceilingHeightM),
+                    circuitId = if (pinType == PinType.PANEL) null else activeCircuit,
+                )
+                save(project.copy(pins = project.pins + pin))
+            }
+            Tool.MOVE -> Unit
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(project.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { dialog = EditorDialog.Circuits }) { Text(stringResource(R.string.circuits), color = Color.White) }
+                    IconButton(onClick = {
+                        runCatching { PdfExporter.share(context, PdfExporter.export(context, project)) }
+                            .onFailure { Toast.makeText(context, it.message ?: "PDF", Toast.LENGTH_LONG).show() }
+                    }) { Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.export_pdf), tint = Color.White) }
+                    IconButton(onClick = { dialog = EditorDialog.Ceiling }) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings), tint = Color.White)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = Color.White,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            // Tools
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    Tool.SELECT to R.string.tool_select,
+                    Tool.DRAW to R.string.tool_draw,
+                    Tool.PIN to R.string.tool_pin,
+                    Tool.MOVE to R.string.tool_move,
+                ).forEach { (t, label) ->
+                    FilterChip(
+                        selected = tool == t,
+                        onClick = {
+                            tool = t
+                            if (t != Tool.DRAW) draft = emptyList()
+                            if (t != Tool.SELECT) selection = null
+                        },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
+            }
+
+            // Options for the current tool
+            when (tool) {
+                Tool.DRAW -> Column(Modifier.padding(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.draw_hint), style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(enabled = draft.isNotEmpty(), onClick = { draft = draft.dropLast(1) }) {
+                            Text(stringResource(R.string.undo_point))
+                        }
+                        OutlinedButton(enabled = draft.size >= 3, onClick = { dialog = EditorDialog.NameRoom(draft) }) {
+                            Text(stringResource(R.string.finish_room))
+                        }
+                        Button(onClick = { arLauncher.launch(Intent(context, ArMeasureActivity::class.java)) }) {
+                            Text(stringResource(R.string.measure_ar))
+                        }
+                    }
+                }
+                Tool.PIN -> Column(Modifier.padding(horizontal = 8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PinType.entries.forEach { pt ->
+                            FilterChip(selected = pinType == pt, onClick = { pinType = pt }, label = { Text(pt.label()) })
+                        }
+                    }
+                    if (pinType != PinType.PANEL) {
+                        CircuitChooser(project.circuits, activeCircuit, onChoose = { activeCircuit = it }, onAdd = {
+                            dialog = EditorDialog.EditCircuit(newCircuit(), isNew = true)
+                        })
+                    }
+                }
+                Tool.MOVE -> Text(stringResource(R.string.move_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
+                Tool.SELECT -> Unit
+            }
+
+            // The plan
+            Canvas(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .background(Color.White)
+                    .onSizeChanged { size ->
+                        if (transform == null && size.width > 0) {
+                            transform = ViewTransform.fit(project, RectF(0f, 0f, size.width.toFloat(), size.height.toFloat()))
+                        }
+                    }
+                    .pointerInput(tool) {
+                        if (tool == Tool.MOVE) {
+                            detectDragGestures(
+                                onDragStart = { o ->
+                                    dragTarget = hitTest(o.x, o.y).let { if (it is Selection.WallSel) Selection.RoomSel(it.roomId) else it }
+                                },
+                                onDragEnd = {
+                                    // Snap the moved item to the 5 cm grid, then save.
+                                    when (val d = dragTarget) {
+                                        is Selection.PinSel -> updatePin(d.pinId) { val s = Geo.snap(Pt(it.x, it.y)); it.copy(x = s.x, y = s.y) }
+                                        is Selection.RoomSel -> updateRoom(d.roomId) {
+                                            val f = it.points.first()
+                                            it.copy(points = Geo.translate(it.points, Geo.snap(f.x) - f.x, Geo.snap(f.y) - f.y))
+                                        }
+                                        else -> Unit
+                                    }
+                                    dragTarget = null
+                                },
+                                onDragCancel = { dragTarget = null; store.save(project) },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    val t = transform ?: return@detectDragGestures
+                                    val dx = amount.x / t.scale
+                                    val dy = amount.y / t.scale
+                                    when (val d = dragTarget) {
+                                        is Selection.PinSel -> project = project.copy(pins = project.pins.map {
+                                            if (it.id == d.pinId) it.copy(x = it.x + dx, y = it.y + dy) else it
+                                        })
+                                        is Selection.RoomSel -> project = project.copy(rooms = project.rooms.map {
+                                            if (it.id == d.roomId) it.copy(points = Geo.translate(it.points, dx, dy)) else it
+                                        })
+                                        else -> transform = t.pan(amount.x, amount.y)
+                                    }
+                                },
+                            )
+                        } else {
+                            detectTransformGestures { centroid, pan, zoom, _ ->
+                                transform = transform?.zoomAt(centroid.x, centroid.y, zoom)?.pan(pan.x, pan.y)
+                            }
+                        }
+                    }
+                    .pointerInput(tool) { detectTapGestures(onTap = { onTap(it) }) },
+            ) {
+                val t = transform ?: return@Canvas
+                drawIntoCanvas {
+                    renderer.draw(
+                        it.nativeCanvas, project, t, visibleCircuit, selection, draft,
+                        width = size.width, height = size.height,
+                    )
+                }
+            }
+
+            // Details of the selected item
+            if (tool == Tool.SELECT) selection?.let { sel ->
+                SelectionPanel(
+                    project = project,
+                    selection = sel,
+                    onEditWall = { r, i -> dialog = EditorDialog.WallLength(r, i) },
+                    onRenameRoom = { dialog = EditorDialog.RenameRoom(it) },
+                    onStraighten = { id -> updateRoom(id) { it.copy(points = Geo.straighten(it.points)) } },
+                    onDeleteRoom = { id -> save(project.copy(rooms = project.rooms.filter { it.id != id })); selection = null },
+                    onPinHeight = { dialog = EditorDialog.PinHeight(it) },
+                    onPinCircuit = { id, c -> updatePin(id) { it.copy(circuitId = c) } },
+                    onDeletePin = { id -> save(project.copy(pins = project.pins.filter { it.id != id })); selection = null },
+                    onAddCircuit = { dialog = EditorDialog.EditCircuit(newCircuit(), isNew = true) },
+                )
+            }
+
+            // Show all circuits, or one at a time
+            HorizontalDivider()
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(selected = visibleCircuit == null, onClick = { visibleCircuit = null }, label = { Text(stringResource(R.string.all_circuits)) })
+                project.circuits.forEach { c ->
+                    FilterChip(
+                        selected = visibleCircuit == c.id,
+                        onClick = { visibleCircuit = if (visibleCircuit == c.id) null else c.id },
+                        label = { Text(c.name) },
+                        leadingIcon = { Box(Modifier.size(12.dp).background(Color(c.color), CircleShape)) },
+                    )
+                }
+                TextButton(onClick = { dialog = EditorDialog.EditCircuit(newCircuit(), isNew = true) }) { Text("+ " + stringResource(R.string.add_circuit)) }
+            }
+        }
+    }
+
+    // ---- Dialogs ----
+    when (val d = dialog) {
+        null -> Unit
+        is EditorDialog.NameRoom -> TextInputDialog(
+            title = stringResource(R.string.room_name),
+            initial = stringResource(R.string.room_default, project.rooms.size + 1),
+            onDismiss = { dialog = null },
+            onOk = { name ->
+                save(project.copy(rooms = project.rooms + Room(name = name, points = d.points)))
+                draft = emptyList()
+                dialog = null
+            },
+        )
+        is EditorDialog.RenameRoom -> TextInputDialog(
+            title = stringResource(R.string.rename),
+            initial = project.rooms.find { it.id == d.roomId }?.name.orEmpty(),
+            onDismiss = { dialog = null },
+            onOk = { name -> updateRoom(d.roomId) { it.copy(name = name) }; dialog = null },
+        )
+        is EditorDialog.WallLength -> {
+            val room = project.rooms.find { it.id == d.roomId }
+            if (room == null || d.index >= room.points.size) {
+                dialog = null
+            } else {
+                val cur = Geo.dist(room.points[d.index], room.points[(d.index + 1) % room.points.size])
+                TextInputDialog(
+                    title = stringResource(R.string.wall_length),
+                    initial = "%.2f".format(cur),
+                    numeric = true,
+                    onDismiss = { dialog = null },
+                    onOk = { s ->
+                        parseNumber(s)?.let { len -> updateRoom(d.roomId) { it.copy(points = Geo.stretchWall(it.points, d.index, len)) } }
+                        dialog = null
+                    },
+                )
+            }
+        }
+        is EditorDialog.PinHeight -> TextInputDialog(
+            title = stringResource(R.string.height_m),
+            initial = "%.2f".format(project.pins.find { it.id == d.pinId }?.heightM ?: 0f),
+            numeric = true,
+            onDismiss = { dialog = null },
+            onOk = { s -> parseNumber(s)?.let { h -> updatePin(d.pinId) { it.copy(heightM = h) } }; dialog = null },
+        )
+        is EditorDialog.Ceiling -> TextInputDialog(
+            title = stringResource(R.string.ceiling_height),
+            initial = "%.2f".format(project.ceilingHeightM),
+            numeric = true,
+            onDismiss = { dialog = null },
+            onOk = { s -> parseNumber(s)?.let { save(project.copy(ceilingHeightM = it)) }; dialog = null },
+        )
+        is EditorDialog.EditCircuit -> CircuitDialog(
+            initial = d.circuit,
+            isNew = d.isNew,
+            onDismiss = { dialog = null },
+            onDelete = {
+                save(project.copy(
+                    circuits = project.circuits.filter { it.id != d.circuit.id },
+                    pins = project.pins.map { if (it.circuitId == d.circuit.id) it.copy(circuitId = null) else it },
+                ))
+                if (activeCircuit == d.circuit.id) activeCircuit = project.circuits.firstOrNull()?.id
+                if (visibleCircuit == d.circuit.id) visibleCircuit = null
+                dialog = null
+            },
+            onSave = { c ->
+                save(project.copy(circuits = if (d.isNew) project.circuits + c else project.circuits.map { if (it.id == c.id) c else it }))
+                if (d.isNew) activeCircuit = c.id
+                dialog = null
+            },
+        )
+        is EditorDialog.Circuits -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(stringResource(R.string.circuits)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (project.pins.none { it.type == PinType.PANEL }) {
+                        Text(stringResource(R.string.no_panel_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    project.circuits.forEach { c ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { dialog = EditorDialog.EditCircuit(c, isNew = false) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(16.dp).background(Color(c.color), CircleShape))
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(c.name, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    stringResource(
+                                        R.string.circuit_summary, c.breakerA, c.cable,
+                                        project.pins.count { it.circuitId == c.id }, project.cableLength(c.id),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { dialog = EditorDialog.EditCircuit(newCircuit(), isNew = true) }) { Text(stringResource(R.string.add_circuit)) } },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.ok)) } },
+        )
+    }
+}
+
+@Composable
+private fun CircuitChooser(circuits: List<Circuit>, active: String?, onChoose: (String?) -> Unit, onAdd: () -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.circuit) + ":", style = MaterialTheme.typography.bodySmall)
+        FilterChip(selected = active == null, onClick = { onChoose(null) }, label = { Text(stringResource(R.string.no_circuit)) })
+        circuits.forEach { c ->
+            FilterChip(
+                selected = active == c.id,
+                onClick = { onChoose(c.id) },
+                label = { Text(c.name) },
+                leadingIcon = { Box(Modifier.size(12.dp).background(Color(c.color), CircleShape)) },
+            )
+        }
+        TextButton(onClick = onAdd) { Text("+") }
+    }
+}
+
+@Composable
+private fun SelectionPanel(
+    project: Project,
+    selection: Selection,
+    onEditWall: (String, Int) -> Unit,
+    onRenameRoom: (String) -> Unit,
+    onStraighten: (String) -> Unit,
+    onDeleteRoom: (String) -> Unit,
+    onPinHeight: (String) -> Unit,
+    onPinCircuit: (String, String?) -> Unit,
+    onDeletePin: (String) -> Unit,
+    onAddCircuit: () -> Unit,
+) {
+    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(8.dp)) {
+            when (selection) {
+                is Selection.WallSel -> {
+                    val room = project.rooms.find { it.id == selection.roomId } ?: return@Column
+                    if (selection.index >= room.points.size) return@Column
+                    val len = Geo.dist(room.points[selection.index], room.points[(selection.index + 1) % room.points.size])
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.wall_info, len), Modifier.weight(1f))
+                        Button(onClick = { onEditWall(room.id, selection.index) }) { Text(stringResource(R.string.edit_length)) }
+                    }
+                }
+                is Selection.RoomSel -> {
+                    val room = project.rooms.find { it.id == selection.roomId } ?: return@Column
+                    Text(stringResource(R.string.room_info, room.name, Geo.area(room.points), Geo.perimeter(room.points)))
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { onRenameRoom(room.id) }) { Text(stringResource(R.string.rename)) }
+                        OutlinedButton(onClick = { onStraighten(room.id) }) { Text(stringResource(R.string.straighten)) }
+                        OutlinedButton(onClick = { onDeleteRoom(room.id) }) { Text(stringResource(R.string.delete)) }
+                    }
+                }
+                is Selection.PinSel -> {
+                    val pin = project.pins.find { it.id == selection.pinId } ?: return@Column
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.pin_info, pin.type.label(), pin.heightM), Modifier.weight(1f))
+                        OutlinedButton(onClick = { onPinHeight(pin.id) }) { Text(stringResource(R.string.height_m).substringBefore(" (")) }
+                        Spacer(Modifier.width(6.dp))
+                        OutlinedButton(onClick = { onDeletePin(pin.id) }) { Text(stringResource(R.string.delete)) }
+                    }
+                    if (pin.type != PinType.PANEL) {
+                        CircuitChooser(project.circuits, pin.circuitId, onChoose = { onPinCircuit(pin.id, it) }, onAdd = onAddCircuit)
+                    }
+                }
+            }
+        }
+    }
+}
