@@ -40,11 +40,12 @@ fun TextInputDialog(
     title: String,
     initial: String,
     numeric: Boolean = false,
+    allowZero: Boolean = false,
     onDismiss: () -> Unit,
     onOk: (String) -> Unit,
 ) {
     var text by remember { mutableStateOf(initial) }
-    val valid = if (numeric) parseNumber(text)?.let { it > 0f } == true else text.isNotBlank()
+    val valid = if (numeric) parseNumber(text)?.let { if (allowZero) it >= 0f else it > 0f } == true else text.isNotBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -164,11 +165,23 @@ fun WallMeasureDialog(
 }
 
 @Composable
-fun SettingsDialog(ceiling: Float, mainSwitchA: Int, onDismiss: () -> Unit, onOk: (Float, Int) -> Unit) {
+fun SettingsDialog(
+    ceiling: Float,
+    mainSwitchA: Int,
+    socketH: Float,
+    switchH: Float,
+    onDismiss: () -> Unit,
+    onOk: (Float, Int, Float, Float, Boolean) -> Unit,
+) {
     var ceilingText by remember { mutableStateOf("%.2f".format(ceiling)) }
     var mainText by remember { mutableStateOf(mainSwitchA.toString()) }
+    var socketText by remember { mutableStateOf("%.2f".format(socketH)) }
+    var switchText by remember { mutableStateOf("%.2f".format(switchH)) }
+    var applyAll by remember { mutableStateOf(false) }
     val c = parseNumber(ceilingText)?.takeIf { it > 0f }
     val m = mainText.trim().toIntOrNull()?.takeIf { it > 0 }
+    val so = parseNumber(socketText)?.takeIf { it >= 0f }
+    val sw = parseNumber(switchText)?.takeIf { it >= 0f }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings)) },
@@ -182,9 +195,26 @@ fun SettingsDialog(ceiling: Float, mainSwitchA: Int, onDismiss: () -> Unit, onOk
                     mainText, { mainText = it }, label = { Text(stringResource(R.string.main_switch_a)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
+                OutlinedTextField(
+                    socketText, { socketText = it }, label = { Text(stringResource(R.string.socket_height)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(
+                    switchText, { switchText = it }, label = { Text(stringResource(R.string.switch_height)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = applyAll, onCheckedChange = { applyAll = it })
+                    Text(stringResource(R.string.apply_all))
+                }
             }
         },
-        confirmButton = { TextButton(enabled = c != null && m != null, onClick = { onOk(c!!, m!!) }) { Text(stringResource(R.string.ok)) } },
+        confirmButton = {
+            TextButton(
+                enabled = c != null && m != null && so != null && sw != null,
+                onClick = { onOk(c!!, m!!, so!!, sw!!, applyAll) },
+            ) { Text(stringResource(R.string.ok)) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

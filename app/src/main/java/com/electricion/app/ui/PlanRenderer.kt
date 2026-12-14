@@ -1,5 +1,6 @@
 package com.electricion.app.ui
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
@@ -7,6 +8,11 @@ import android.graphics.Path
 import android.graphics.RectF
 import com.electricion.app.geo.Geo
 import com.electricion.app.geo.routeOf
+import com.electricion.app.geo.nearestWall
+import com.electricion.app.geo.pointOnWall
+import com.electricion.app.model.Opening
+import com.electricion.app.model.OpeningType
+import com.electricion.app.model.SwitchKind
 import com.electricion.app.model.Pin
 import com.electricion.app.model.PinType
 import com.electricion.app.model.Project
@@ -51,13 +57,14 @@ sealed interface Selection {
     data class RoomSel(val roomId: String) : Selection
     data class WallSel(val roomId: String, val index: Int) : Selection
     data class PinSel(val pinId: String) : Selection
+    data class OpeningSel(val roomId: String, val openingId: String) : Selection
 }
 
 /**
  * Draws a floor plan with walls, dimensions, electrical points and cable routes on an Android canvas.
  * The same code draws the screen and the PDF pages.
  */
-class PlanRenderer(private val density: Float) {
+class PlanRenderer(private val density: Float, private val context: Context? = null) {
     private fun dp(v: Float) = v * density
 
     private val gridPaint = Paint().apply { color = 0xFFE6E9EF.toInt(); strokeWidth = 1f }
@@ -78,6 +85,11 @@ class PlanRenderer(private val density: Float) {
     private val cornerText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFFFFF.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true; textSize = 11f * 2f
     }
+    private val gapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); style = Paint.Style.STROKE }
+    private val doorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF6D4C41.toInt(); style = Paint.Style.STROKE }
+    private val windowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E88E5.toInt(); style = Paint.Style.STROKE }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF263238.toInt(); isFakeBoldText = true }
+    private val refPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF00897B.toInt(); style = Paint.Style.STROKE }
     private val draftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E88E5.toInt(); style = Paint.Style.STROKE }
 
     fun draw(
@@ -102,6 +114,7 @@ class PlanRenderer(private val density: Float) {
         dimText.textSize = dp(11f)
         roomText.textSize = dp(13f)
         cornerText.textSize = dp(11f)
+        labelPaint.textSize = dp(10f)
 
         // Rooms
         for (room in p.rooms) {
@@ -109,6 +122,10 @@ class PlanRenderer(private val density: Float) {
             val path = polyPath(room.points, t, close = true)
             c.drawPath(path, roomFill)
             c.drawPath(path, wallPaint)
+        }
+        // Doors and windows
+        for (room in p.rooms) for (o in room.openings) {
+            drawOpening(c, t, room, o, selection is Selection.OpeningSel && selection.openingId == o.id)
         }
         // Room names and areas
         for (room in p.rooms) {
@@ -169,10 +186,29 @@ class PlanRenderer(private val density: Float) {
             val faded = visibleCircuit != null && pin.circuitId != visibleCircuit && pin.type != PinType.PANEL
             val selected = selection is Selection.PinSel && selection.pinId == pin.id
             drawPin(c, t, pin, col, if (faded) 50 else 255, selected)
+            if (context != null && !faded) {
+                c.drawText(p.labelOf(context, pin), t.sx(pin.x) + dp(11f), t.sy(pin.y) + dp(16f), labelPaint)
+            }
+        }
+        // Distances of the selected point from the corners of the nearest wall
+        if (selection is Selection.PinSel) p.pins.find { it.id == selection.pinId }?.let { pin ->
+            p.nearestWall(Pt(pin.x, pin.y))?.let { ref ->
+                val foot = p.pointOnWall(ref.roomId, ref.wall, ref.fromStart, 0f)
+                val room = p.rooms.find { it.id == ref.roomId }
+                if (foot != null && room != null) {
+                    val a = room.points[ref.wall]
+                    val b = room.points[(ref.wall + 1) % room.points.size]
+                    refPaint.strokeWidth = dp(2f)
+                    refPaint.pathEffect = DashPathEffect(floatArrayOf(dp(6f), dp(4f)), 0f)
+                    c.drawLine(t.sx(pin.x), t.sy(pin.y), t.sx(foot.x), t.sy(foot.y), refPaint)
+                    drawDim(c, t, a, foot)
+                    drawDim(c, t, foot, b)
+                }
+            }
         }
 
         // Corner letters
-        p.rooms.find { it.id == labelRoomId }?.let { room ->
+        for (room in p.rooms) {
             val ce = Geo.centroid(room.points)
             room.points.forEachIndexed { i, pt ->
                 // Put the letter just outside the corner.
@@ -215,6 +251,62 @@ class PlanRenderer(private val density: Float) {
                 c.drawLine(t.sx(a.x), t.sy(a.y), t.sx(b.x), t.sy(b.y), draftPaint)
                 draftPaint.pathEffect = null
             }
+        }
+    }
+
+    private fun drawOpening(c: Canvas, t: ViewTransform, room: com.electricion.app.model.Room, o: Opening, selected: Boolean) {
+        val n = room.points.size
+        if (o.wall !in 0 until n) return
+        val a = room.points[o.wall]
+        val b = room.points[(o.wall + 1) % n]
+        val len = Geo.dist(a, b)
+        if (len < 1e-4f) return
+        val ux = (b.x - a.x) / len
+        val uy = (b.y - a.y) / len
+        val s0 = o.offsetM.coerceIn(0f, len)
+        val e0 = (o.offsetM + o.widthM).coerceIn(0f, len)
+        val p1 = Pt(a.x + ux * s0, a.y + uy * s0)
+        val p2 = Pt(a.x + ux * e0, a.y + uy * e0)
+        // Normal pointing into the room
+        val ce = Geo.centroid(room.points)
+        var nx = -uy
+        var ny = ux
+        if ((ce.x - p1.x) * nx + (ce.y - p1.y) * ny < 0) { nx = -nx; ny = -ny }
+
+        gapPaint.strokeWidth = wallPaint.strokeWidth + 2f
+        c.drawLine(t.sx(p1.x), t.sy(p1.y), t.sx(p2.x), t.sy(p2.y), gapPaint)
+        val half = wallPaint.strokeWidth / 2f
+        if (o.type == OpeningType.WINDOW) {
+            windowPaint.strokeWidth = dp(1.5f)
+            for (k in listOf(-half, 0f, half)) {
+                c.drawLine(t.sx(p1.x) + nx * k, t.sy(p1.y) + ny * k, t.sx(p2.x) + nx * k, t.sy(p2.y) + ny * k, windowPaint)
+            }
+            c.drawLine(t.sx(p1.x) - nx * half, t.sy(p1.y) - ny * half, t.sx(p1.x) + nx * half, t.sy(p1.y) + ny * half, windowPaint)
+            c.drawLine(t.sx(p2.x) - nx * half, t.sy(p2.y) - ny * half, t.sx(p2.x) + nx * half, t.sy(p2.y) + ny * half, windowPaint)
+        } else {
+            // Door leaf hinged at p1, opening into the room, with its swing arc.
+            doorPaint.strokeWidth = dp(1.5f)
+            val w = e0 - s0
+            val leaf = Pt(p1.x + nx * w, p1.y + ny * w)
+            c.drawLine(t.sx(p1.x), t.sy(p1.y), t.sx(leaf.x), t.sy(leaf.y), doorPaint)
+            val r = w * t.scale
+            val angN = Math.toDegrees(kotlin.math.atan2(ny, nx).toDouble()).toFloat()
+            val angU = Math.toDegrees(kotlin.math.atan2(uy, ux).toDouble()).toFloat()
+            var sweep = angU - angN
+            while (sweep > 180f) sweep -= 360f
+            while (sweep < -180f) sweep += 360f
+            c.drawArc(RectF(t.sx(p1.x) - r, t.sy(p1.y) - r, t.sx(p1.x) + r, t.sy(p1.y) + r), angN, sweep, false, doorPaint)
+        }
+        // Width label just inside the room
+        val mx = (t.sx(p1.x) + t.sx(p2.x)) / 2f + nx * dp(16f)
+        val my = (t.sy(p1.y) + t.sy(p2.y)) / 2f + ny * dp(16f)
+        c.drawText("%.2f".format(e0 - s0), mx, my + dp(4f), if (o.type == OpeningType.DOOR) dimText else dimText)
+        if (selected) {
+            selPaint.strokeWidth = dp(5f)
+            c.drawLine(t.sx(p1.x), t.sy(p1.y), t.sx(p2.x), t.sy(p2.y), selPaint)
+            // Distances from both corners
+            drawDim(c, t, a, p1)
+            drawDim(c, t, p2, b)
         }
     }
 
@@ -274,12 +366,30 @@ class PlanRenderer(private val density: Float) {
                 c.drawLine(x - r, y, x + r, y, pinStroke)
             }
             PinType.SWITCH -> {
-                // Small circle with a lever: a switch.
+                // Small circle with levers; the number and direction of levers shows the kind of switch.
                 val rr = r * 0.6f
                 c.drawCircle(x, y, rr, white)
                 c.drawCircle(x, y, rr, pinStroke)
-                c.drawLine(x + rr * 0.7f, y - rr * 0.7f, x + r * 1.5f, y - r * 1.5f, pinStroke)
-                c.drawLine(x + r * 1.5f, y - r * 1.5f, x + r * 1.9f, y - r * 1.1f, pinStroke)
+                fun lever(dx: Float, dy: Float) {
+                    c.drawLine(x + dx * rr, y + dy * rr, x + dx * r * 2.1f, y + dy * r * 2.1f, pinStroke)
+                    // small tick at the end, turned 90°
+                    c.drawLine(x + dx * r * 2.1f, y + dy * r * 2.1f, x + dx * r * 2.1f - dy * r * 0.5f, y + dy * r * 2.1f + dx * r * 0.5f, pinStroke)
+                }
+                val d = 0.707f
+                when (pin.switchKind) {
+                    SwitchKind.ONE_WAY -> lever(d, -d)
+                    SwitchKind.DOUBLE -> { lever(d, -d); lever(0.26f, -0.97f) }
+                    SwitchKind.TWO_WAY -> { lever(d, -d); lever(-d, d) }
+                    SwitchKind.INTERMEDIATE -> { lever(d, -d); lever(-d, d); lever(-d, -d); lever(d, d) }
+                    SwitchKind.DIMMER -> {
+                        lever(d, -d)
+                        // arrow through the symbol
+                        c.drawLine(x - r, y + r, x + r * 0.4f, y - r * 0.4f, pinStroke)
+                        c.drawLine(x + r * 0.4f, y - r * 0.4f, x - r * 0.1f, y - r * 0.4f, pinStroke)
+                        c.drawLine(x + r * 0.4f, y - r * 0.4f, x + r * 0.4f, y + r * 0.1f, pinStroke)
+                    }
+                    SwitchKind.PUSH_BUTTON -> c.drawCircle(x, y, rr * 0.45f, pinFill)
+                }
             }
             PinType.LIGHT -> {
                 // Circle with a cross: a light point.

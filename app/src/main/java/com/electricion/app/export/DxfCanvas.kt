@@ -54,9 +54,11 @@ class DxfCanvas : Canvas() {
     // ---- entities ----
     /** Light filled shapes are backgrounds (room fill, label boxes); CAD doesn't need them. */
     private fun skip(paint: Paint): Boolean {
-        if (paint.style != Paint.Style.FILL) return false
         val c = paint.color
         val r = (c shr 16) and 0xFF; val g = (c shr 8) and 0xFF; val b = c and 0xFF
+        // White strokes are erasers (e.g. the gap a door makes in a wall).
+        if (r > 240 && g > 240 && b > 240) return true
+        if (paint.style != Paint.Style.FILL) return false
         return (r > 200 && g > 200 && b > 200) || ((c ushr 24) and 0xFF) < 40
     }
 

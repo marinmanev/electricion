@@ -114,6 +114,33 @@ fun Plan3DView(project: Project, visibleCircuit: String?, modifier: Modifier = M
             drawPath(path, Color(0xFF455A64), style = Stroke(width = 2.5f))
         }
 
+        // Doors and windows drawn on their walls
+        for (room in project.rooms) {
+            val n = room.points.size
+            for (o in room.openings) {
+                if (o.wall !in 0 until n) continue
+                val a = room.points[o.wall]
+                val b = room.points[(o.wall + 1) % n]
+                val len = kotlin.math.hypot(b.x - a.x, b.y - a.y)
+                if (len < 1e-4f) continue
+                val ux = (b.x - a.x) / len
+                val uz = (b.y - a.y) / len
+                val s0 = o.offsetM.coerceIn(0f, len)
+                val e0 = (o.offsetM + o.widthM).coerceIn(0f, len)
+                val bottom = o.sillM
+                val top = (o.sillM + o.heightM).coerceAtMost(h)
+                val q = listOf(
+                    V3(a.x + ux * s0, bottom, a.y + uz * s0), V3(a.x + ux * e0, bottom, a.y + uz * e0),
+                    V3(a.x + ux * e0, top, a.y + uz * e0), V3(a.x + ux * s0, top, a.y + uz * s0),
+                ).map { proj(it) }
+                if (q.any { it == null }) continue
+                val path = polyPath(q.map { it!!.o })
+                val isDoor = o.type == com.electricion.app.model.OpeningType.DOOR
+                drawPath(path, if (isDoor) Color(0x99A1887F) else Color(0x8890CAF9))
+                drawPath(path, if (isDoor) Color(0xFF6D4C41) else Color(0xFF1E88E5), style = Stroke(width = 3f))
+            }
+        }
+
         // Cable runs: up from each point to 30 cm under the ceiling, across at right angles, down to the next.
         val runH = h - 0.30f
         for (circuit in project.circuits) {

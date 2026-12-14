@@ -27,6 +27,7 @@ fun SchematicView(project: Project, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val schematic = remember { SchematicRenderer(context) }
     val cabinet = remember { CabinetRenderer(context) }
+    val wiring = remember { BoardWiringRenderer(context) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
 
@@ -43,7 +44,7 @@ fun SchematicView(project: Project, modifier: Modifier = Modifier) {
     ) {
         val cb = cabinet.bounds(project)
         val sb = schematic.bounds(project)
-        val w = max(cb.width(), sb.width())
+        val w = maxOf(cb.width(), sb.width(), wiring.bounds(project).width())
         // Fit the width; the user scrolls down to the single-line diagram.
         val fit = min(size.width / w, size.height / cb.height())
         drawIntoCanvas {
@@ -54,6 +55,8 @@ fun SchematicView(project: Project, modifier: Modifier = Modifier) {
             cabinet.draw(c, project)
             c.translate(0f, cb.height() + 20f)
             schematic.draw(c, project)
+            c.translate(0f, sb.height() + 20f)
+            wiring.draw(c, project)
             c.restore()
         }
     }

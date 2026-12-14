@@ -160,3 +160,53 @@ fun Project.lightsOf(switch: Pin): List<Pin> {
 /** The switch that controls a light, if any. */
 fun Project.switchOf(light: Pin): Pin? =
     pins.filter { it.type == PinType.SWITCH }.firstOrNull { sw -> lightsOf(sw).any { it.id == light.id } }
+
+/** Where a point sits relative to the nearest wall: which wall, how far along it from each corner, and how far from it. */
+data class WallRef(
+    val roomId: String,
+    val wall: Int,
+    /** Distance along the wall from its first corner (index [wall]). */
+    val fromStart: Float,
+    /** Distance along the wall from its second corner (index [wall]+1). */
+    val fromEnd: Float,
+    /** Signed distance from the wall line (positive to the left of the wall direction). */
+    val offset: Float,
+    val length: Float,
+)
+
+fun Project.nearestWall(p: Pt): WallRef? {
+    var best: WallRef? = null
+    var bestD = Float.MAX_VALUE
+    for (room in rooms) {
+        val pts = room.points
+        for (i in pts.indices) {
+            val a = pts[i]
+            val b = pts[(i + 1) % pts.size]
+            val len = Geo.dist(a, b)
+            if (len < 1e-4f) continue
+            val d = Geo.distToSegment(p, a, b)
+            if (d < bestD) {
+                bestD = d
+                val ux = (b.x - a.x) / len
+                val uy = (b.y - a.y) / len
+                val along = ((p.x - a.x) * ux + (p.y - a.y) * uy).coerceIn(0f, len)
+                val off = (p.x - a.x) * (-uy) + (p.y - a.y) * ux
+                best = WallRef(room.id, i, along, len - along, off, len)
+            }
+        }
+    }
+    return best
+}
+
+/** The point at distance [along] from the wall's first corner, [offset] away from the wall line. */
+fun Project.pointOnWall(roomId: String, wall: Int, along: Float, offset: Float): Pt? {
+    val room = rooms.find { it.id == roomId } ?: return null
+    if (wall !in room.points.indices) return null
+    val a = room.points[wall]
+    val b = room.points[(wall + 1) % room.points.size]
+    val len = Geo.dist(a, b)
+    if (len < 1e-4f) return null
+    val ux = (b.x - a.x) / len
+    val uy = (b.y - a.y) / len
+    return Pt(a.x + ux * along - uy * offset, a.y + uy * along + ux * offset)
+}

@@ -75,6 +75,11 @@ import com.electricion.app.export.PlanPrintAdapter
 import com.electricion.app.geo.Geo
 import com.electricion.app.geo.cableLength
 import com.electricion.app.geo.lightsOf
+import com.electricion.app.geo.nearestWall
+import com.electricion.app.geo.pointOnWall
+import com.electricion.app.model.Opening
+import com.electricion.app.model.OpeningType
+import com.electricion.app.model.SwitchKind
 import com.electricion.app.model.Circuit
 import com.electricion.app.model.CircuitPalette
 import com.electricion.app.model.Pin
@@ -84,7 +89,10 @@ import com.electricion.app.model.Pt
 import com.electricion.app.model.Room
 import com.electricion.app.model.defaultHeight
 
-enum class Tool { SELECT, DRAW, PIN, MEASURE, MOVE, DELETE }
+enum class Tool { SELECT, DRAW, PIN, OPENING, MEASURE, MOVE, DELETE }
+
+/** Which value of a door or window is being edited. */
+enum class OpeningField { FROM_START, FROM_END, WIDTH, HEIGHT, SILL }
 
 enum class ViewMode { PLAN, THREE_D, SCHEMATIC }
 
@@ -98,6 +106,9 @@ private sealed interface EditorDialog {
     data class EditCircuit(val circuit: Circuit, val isNew: Boolean) : EditorDialog
     data object Circuits : EditorDialog
     data object Ceiling : EditorDialog
+    data class RenamePin(val pinId: String) : EditorDialog
+    data class PinDistance(val pinId: String, val fromEnd: Boolean, val corner: String) : EditorDialog
+    data class EditOpening(val roomId: String, val openingId: String, val field: OpeningField, val corner: String = "") : EditorDialog
 }
 
 @Composable
@@ -116,11 +127,12 @@ fun PinType.label(): String = stringResource(
 fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val renderer = remember(density) { PlanRenderer(density) }
+    val renderer = remember(density) { PlanRenderer(density, context) }
 
     var project by remember { mutableStateOf(store.load(projectId) ?: Project(id = projectId, name = "?")) }
     var tool by remember { mutableStateOf(Tool.SELECT) }
     var pinType by remember { mutableStateOf(PinType.SOCKET) }
+    var openingType by remember { mutableStateOf(OpeningType.DOOR) }
     var activeCircuit by remember { mutableStateOf(project.circuits.firstOrNull()?.id) }
     var visibleCircuit by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf(listOf<Pt>()) }
@@ -185,6 +197,25 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
         project.pins.minByOrNull { Geo.dist(Pt(it.x, it.y), w) }?.let {
             if (Geo.dist(Pt(it.x, it.y), w) < pinR) return Selection.PinSel(it.id)
         }
+        // Doors and windows sit on walls, so check them before walls.
+        val openR = 16 * density / t.scale
+        for (room in project.rooms) {
+            val n = room.points.size
+            for (o in room.openings) {
+                if (o.wall !in 0 until n) continue
+                val a = room.points[o.wall]
+                val b = room.points[(o.wall + 1) % n]
+                val len = Geo.dist(a, b)
+                if (len < 1e-4f) continue
+                val ux = (b.x - a.x) / len
+                val uy = (b.y - a.y) / len
+                val along = (w.x - a.x) * ux + (w.y - a.y) * uy
+                val off = kotlin.math.abs((w.x - a.x) * (-uy) + (w.y - a.y) * ux)
+                if (off < openR && along >= o.offsetM - openR && along <= o.offsetM + o.widthM + openR) {
+                    return Selection.OpeningSel(room.id, o.id)
+                }
+            }
+        }
         var best: Selection? = null
         var bestD = 16 * density / t.scale
         for (room in project.rooms) {
@@ -221,7 +252,7 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                 val p = Geo.snap(w)
                 val pin = Pin(
                     type = pinType, x = p.x, y = p.y,
-                    heightM = pinType.defaultHeight(project.ceilingHeightM),
+                    heightM = project.defaultHeight(pinType),
                     circuitId = if (pinType == PinType.PANEL) null else activeCircuit,
                 )
                 save(project.copy(pins = project.pins + pin))
@@ -234,7 +265,21 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                 val m = measure
                 measure = if (m == null || m.second != null) p to null else m.first to p
             }
+            Tool.OPENING -> {
+                val ref = project.nearestWall(w) ?: return
+                if (kotlin.math.abs(ref.offset) > 30 * density / t.scale) return
+                val isDoor = openingType == OpeningType.DOOR
+                val width = if (isDoor) 0.90f else 1.20f
+                val offset = Geo.snap((ref.fromStart - width / 2f).coerceIn(0f, (ref.length - width).coerceAtLeast(0f)), 0.01f)
+                val opening = Opening(
+                    type = openingType, wall = ref.wall, offsetM = offset, widthM = width,
+                    heightM = if (isDoor) 2.05f else 1.40f, sillM = if (isDoor) 0f else 0.90f,
+                )
+                updateRoom(ref.roomId) { it.copy(openings = it.openings + opening) }
+                selection = Selection.OpeningSel(ref.roomId, opening.id)
+            }
             Tool.DELETE -> when (val hit = hitTest(o.x, o.y)) {
+                is Selection.OpeningSel -> updateRoom(hit.roomId) { r -> r.copy(openings = r.openings.filter { it.id != hit.openingId }) }
                 is Selection.PinSel -> save(project.copy(pins = project.pins.filter { it.id != hit.pinId }))
                 is Selection.WallSel -> save(project.copy(rooms = project.rooms.filter { it.id != hit.roomId }))
                 is Selection.RoomSel -> save(project.copy(rooms = project.rooms.filter { it.id != hit.roomId }))
@@ -349,6 +394,7 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     Tool.SELECT to R.string.tool_select,
                     Tool.DRAW to R.string.tool_draw,
                     Tool.PIN to R.string.tool_pin,
+                    Tool.OPENING to R.string.tool_opening,
                     Tool.MEASURE to R.string.tool_measure,
                     Tool.MOVE to R.string.tool_move,
                     Tool.DELETE to R.string.tool_delete,
@@ -402,6 +448,17 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     Text(text, Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 }
                 Tool.MOVE -> Text(stringResource(R.string.move_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
+                Tool.OPENING -> Column(Modifier.padding(horizontal = 8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = openingType == OpeningType.DOOR, onClick = { openingType = OpeningType.DOOR }, label = { Text(stringResource(R.string.door)) })
+                        FilterChip(selected = openingType == OpeningType.WINDOW, onClick = { openingType = OpeningType.WINDOW }, label = { Text(stringResource(R.string.window)) })
+                    }
+                    Text(stringResource(R.string.opening_hint), style = MaterialTheme.typography.bodySmall)
+                    selection?.let { sel -> if (sel is Selection.OpeningSel) OpeningPanel(project, sel,
+                        onEdit = { f, corner -> dialog = EditorDialog.EditOpening(sel.roomId, sel.openingId, f, corner) },
+                        onDelete = { updateRoom(sel.roomId) { r -> r.copy(openings = r.openings.filter { it.id != sel.openingId }) }; selection = null },
+                    ) }
+                }
                 Tool.DELETE -> Text(stringResource(R.string.delete_hint), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.bodySmall)
                 Tool.SELECT -> Unit
             }
@@ -507,6 +564,11 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     onPinCircuit = { id, c -> updatePin(id) { it.copy(circuitId = c) } },
                     onDeletePin = { id -> save(project.copy(pins = project.pins.filter { it.id != id })); selection = null },
                     onAddCircuit = { dialog = EditorDialog.EditCircuit(newCircuit(), isNew = true) },
+                    onRenamePin = { dialog = EditorDialog.RenamePin(it) },
+                    onPinDistance = { id, fromEnd, corner -> dialog = EditorDialog.PinDistance(id, fromEnd, corner) },
+                    onSwitchKind = { id, k -> updatePin(id) { it.copy(switchKind = k) } },
+                    onEditOpening = { r, o, f, corner -> dialog = EditorDialog.EditOpening(r, o, f, corner) },
+                    onDeleteOpening = { r, o -> updateRoom(r) { room -> room.copy(openings = room.openings.filter { it.id != o }) }; selection = null },
                 )
             }
 
@@ -608,9 +670,95 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
         is EditorDialog.Ceiling -> SettingsDialog(
             ceiling = project.ceilingHeightM,
             mainSwitchA = project.mainSwitchA,
+            socketH = project.socketHeightM,
+            switchH = project.switchHeightM,
             onDismiss = { dialog = null },
-            onOk = { ceiling, main -> save(project.copy(ceilingHeightM = ceiling, mainSwitchA = main)); dialog = null },
+            onOk = { ceiling, main, sockH, swH, applyAll ->
+                save(project.copy(
+                    ceilingHeightM = ceiling, mainSwitchA = main, socketHeightM = sockH, switchHeightM = swH,
+                    pins = if (!applyAll) project.pins else project.pins.map {
+                        when (it.type) {
+                            PinType.SOCKET -> it.copy(heightM = sockH)
+                            PinType.SWITCH -> it.copy(heightM = swH)
+                            else -> it
+                        }
+                    },
+                ))
+                dialog = null
+            },
         )
+        is EditorDialog.RenamePin -> {
+            val pin = project.pins.find { it.id == d.pinId }
+            TextInputDialog(
+                title = stringResource(R.string.name),
+                initial = pin?.let { project.labelOf(context, it) }.orEmpty(),
+                onDismiss = { dialog = null },
+                onOk = { name -> updatePin(d.pinId) { it.copy(name = name) }; dialog = null },
+            )
+        }
+        is EditorDialog.PinDistance -> {
+            val pin = project.pins.find { it.id == d.pinId }
+            val ref = pin?.let { project.nearestWall(Pt(it.x, it.y)) }
+            if (pin == null || ref == null) {
+                dialog = null
+            } else {
+                TextInputDialog(
+                    title = stringResource(R.string.dist_from_corner_title, d.corner),
+                    initial = "%.2f".format(if (d.fromEnd) ref.fromEnd else ref.fromStart),
+                    numeric = true,
+                    allowZero = true,
+                    onDismiss = { dialog = null },
+                    onOk = { s ->
+                        parseNumber(s)?.let { v ->
+                            val along = (if (d.fromEnd) ref.length - v else v).coerceIn(0f, ref.length)
+                            project.pointOnWall(ref.roomId, ref.wall, along, ref.offset)?.let { np ->
+                                updatePin(d.pinId) { it.copy(x = np.x, y = np.y) }
+                            }
+                        }
+                        dialog = null
+                    },
+                )
+            }
+        }
+        is EditorDialog.EditOpening -> {
+            val room = project.rooms.find { it.id == d.roomId }
+            val o = room?.openings?.find { it.id == d.openingId }
+            if (room == null || o == null || o.wall !in room.points.indices) {
+                dialog = null
+            } else {
+                val len = Geo.dist(room.points[o.wall], room.points[(o.wall + 1) % room.points.size])
+                val (title, cur) = when (d.field) {
+                    OpeningField.FROM_START -> stringResource(R.string.dist_from_corner_title, d.corner) to o.offsetM
+                    OpeningField.FROM_END -> stringResource(R.string.dist_from_corner_title, d.corner) to (len - o.offsetM - o.widthM)
+                    OpeningField.WIDTH -> stringResource(R.string.width_m) to o.widthM
+                    OpeningField.HEIGHT -> stringResource(R.string.height_only) to o.heightM
+                    OpeningField.SILL -> stringResource(R.string.sill_m) to o.sillM
+                }
+                TextInputDialog(
+                    title = title,
+                    initial = "%.2f".format(cur),
+                    numeric = true,
+                    allowZero = true,
+                    onDismiss = { dialog = null },
+                    onOk = { s ->
+                        parseNumber(s)?.let { v ->
+                            updateRoom(d.roomId) { r ->
+                                r.copy(openings = r.openings.map {
+                                    if (it.id != o.id) it else when (d.field) {
+                                        OpeningField.FROM_START -> it.copy(offsetM = v.coerceIn(0f, len))
+                                        OpeningField.FROM_END -> it.copy(offsetM = (len - it.widthM - v).coerceIn(0f, len))
+                                        OpeningField.WIDTH -> it.copy(widthM = v.coerceIn(0.1f, len))
+                                        OpeningField.HEIGHT -> it.copy(heightM = v.coerceAtLeast(0.1f))
+                                        OpeningField.SILL -> it.copy(sillM = v.coerceAtLeast(0f))
+                                    }
+                                })
+                            }
+                        }
+                        dialog = null
+                    },
+                )
+            }
+        }
         is EditorDialog.EditCircuit -> CircuitDialog(
             initial = d.circuit,
             isNew = d.isNew,
@@ -701,7 +849,13 @@ private fun SelectionPanel(
     onPinCircuit: (String, String?) -> Unit,
     onDeletePin: (String) -> Unit,
     onAddCircuit: () -> Unit,
+    onRenamePin: (String) -> Unit,
+    onPinDistance: (String, Boolean, String) -> Unit,
+    onSwitchKind: (String, SwitchKind) -> Unit,
+    onEditOpening: (String, String, OpeningField, String) -> Unit,
+    onDeleteOpening: (String, String) -> Unit,
 ) {
+    val context = LocalContext.current
     Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(8.dp)) {
             when (selection) {
@@ -724,20 +878,58 @@ private fun SelectionPanel(
                         OutlinedButton(onClick = { onDeleteRoom(room.id) }) { Text(stringResource(R.string.delete)) }
                     }
                 }
+                is Selection.OpeningSel -> OpeningPanel(
+                    project, selection,
+                    onEdit = { f, corner -> onEditOpening(selection.roomId, selection.openingId, f, corner) },
+                    onDelete = { onDeleteOpening(selection.roomId, selection.openingId) },
+                )
                 is Selection.PinSel -> {
                     val pin = project.pins.find { it.id == selection.pinId } ?: return@Column
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.pin_info, pin.type.label(), pin.heightM), Modifier.weight(1f))
+                        Text(
+                            project.labelOf(context, pin) + " · " + stringResource(R.string.pin_info, pin.type.label(), pin.heightM),
+                            Modifier.weight(1f),
+                        )
                         Button(onClick = { onWiring(pin.id) }) { Text(stringResource(R.string.connection_diagram)) }
                         Spacer(Modifier.width(6.dp))
                         OutlinedButton(onClick = { onPinHeight(pin.id) }) { Text(stringResource(R.string.height_m).substringBefore(" (")) }
                         Spacer(Modifier.width(6.dp))
                         OutlinedButton(onClick = { onDeletePin(pin.id) }) { Text(stringResource(R.string.delete)) }
                     }
+                    // Distance along the nearest wall from both of its corners
+                    project.nearestWall(Pt(pin.x, pin.y))?.let { ref ->
+                        val room = project.rooms.find { it.id == ref.roomId }
+                        if (room != null) {
+                            val a = cornerName(ref.wall)
+                            val b = cornerName((ref.wall + 1) % room.points.size)
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedButton(onClick = { onPinDistance(pin.id, false, a) }) { Text(stringResource(R.string.from_corner, a, ref.fromStart)) }
+                                OutlinedButton(onClick = { onPinDistance(pin.id, true, b) }) { Text(stringResource(R.string.from_corner, b, ref.fromEnd)) }
+                                Text(stringResource(R.string.off_wall, kotlin.math.abs(ref.offset)), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { onRenamePin(pin.id) }) { Text(stringResource(R.string.rename)) }
+                    }
                     if (pin.type != PinType.PANEL) {
                         CircuitChooser(project.circuits, pin.circuitId, onChoose = { onPinCircuit(pin.id, it) }, onAdd = onAddCircuit)
                     }
                     if (pin.type == PinType.SWITCH) {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(stringResource(R.string.switch_kind), style = MaterialTheme.typography.bodySmall)
+                            SwitchKind.entries.forEach { k ->
+                                FilterChip(selected = pin.switchKind == k, onClick = { onSwitchKind(pin.id, k) }, label = { Text(switchKindLabel(context, k)) })
+                            }
+                        }
                         val lights = project.pins.filter { it.type == PinType.LIGHT }
                         val controlled = project.lightsOf(pin).map { it.id }
                         Row(
@@ -751,13 +943,46 @@ private fun SelectionPanel(
                                 FilterChip(
                                     selected = l.id in controlled,
                                     onClick = { onToggleControl(pin.id, l.id) },
-                                    label = { Text(stringResource(R.string.pin_light) + " " + (room ?: "#${i + 1}")) },
+                                    label = { Text(project.labelOf(context, l) + (room?.let { " · $it" } ?: "")) },
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** Details of a door or window: distances from both corners of its wall, and its size. */
+@Composable
+private fun OpeningPanel(
+    project: Project,
+    sel: Selection.OpeningSel,
+    onEdit: (OpeningField, String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    val room = project.rooms.find { it.id == sel.roomId } ?: return
+    val o = room.openings.find { it.id == sel.openingId } ?: return
+    if (o.wall !in room.points.indices) return
+    val n = room.points.size
+    val len = Geo.dist(room.points[o.wall], room.points[(o.wall + 1) % n])
+    val a = cornerName(o.wall)
+    val b = cornerName((o.wall + 1) % n)
+    Column {
+        Text(stringResource(R.string.opening_info, openingLabel(context, o.type), o.widthM, o.heightM))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { onEdit(OpeningField.FROM_START, a) }) { Text(stringResource(R.string.from_corner, a, o.offsetM)) }
+            OutlinedButton(onClick = { onEdit(OpeningField.FROM_END, b) }) { Text(stringResource(R.string.from_corner, b, len - o.offsetM - o.widthM)) }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { onEdit(OpeningField.WIDTH, "") }) { Text(stringResource(R.string.width_short) + " %.2f".format(o.widthM)) }
+            OutlinedButton(onClick = { onEdit(OpeningField.HEIGHT, "") }) { Text(stringResource(R.string.height_short) + " %.2f".format(o.heightM)) }
+            if (o.type == OpeningType.WINDOW) {
+                OutlinedButton(onClick = { onEdit(OpeningField.SILL, "") }) { Text(stringResource(R.string.sill_short) + " %.2f".format(o.sillM)) }
+            }
+            OutlinedButton(onClick = onDelete) { Text(stringResource(R.string.delete)) }
         }
     }
 }

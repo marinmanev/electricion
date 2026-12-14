@@ -12,6 +12,7 @@ import com.electricion.app.geo.switchOf
 import com.electricion.app.model.Pin
 import com.electricion.app.model.PinType
 import com.electricion.app.model.Project
+import com.electricion.app.model.SwitchKind
 
 fun pinTypeLabel(context: Context, t: PinType): String = context.getString(
     when (t) {
@@ -40,10 +41,13 @@ class ConnectionRenderer(private val context: Context) {
         val PE = 0xFF43A047.toInt()
         val L1 = 0xFF212121.toInt()
 
+        val GREY = 0xFF9E9E9E.toInt()
+
         fun coreColor(core: String) = when (core) {
             "L" -> L
             "N" -> N
             "PE" -> PE
+            "L2", "T2" -> GREY
             else -> L1
         }
     }
@@ -70,7 +74,8 @@ class ConnectionRenderer(private val context: Context) {
 
     fun draw(c: Canvas, p: Project, pin: Pin) {
         c.drawRect(0f, 0f, WIDTH, HEIGHT, fill)
-        val name = pinTypeLabel(context, pin.type)
+        val name = p.labelOf(context, pin) + " · " + pinTypeLabel(context, pin.type) +
+            if (pin.type == PinType.SWITCH) " (" + switchKindLabel(context, pin.switchKind) + ")" else ""
         if (pin.type == PinType.PANEL) {
             c.drawText(context.getString(R.string.conn_panel), WIDTH / 2f, HEIGHT / 2f, centerText)
             return
@@ -87,8 +92,8 @@ class ConnectionRenderer(private val context: Context) {
         val prev = route.getOrNull(idx - 1)
         val next = route.getOrNull(idx + 1)
         val inLabel = if (prev == null || prev.type == PinType.PANEL) context.getString(R.string.conn_from_board)
-        else context.getString(R.string.conn_from, pinTypeLabel(context, prev.type))
-        val outLabel = next?.let { context.getString(R.string.conn_to, pinTypeLabel(context, it.type)) }
+        else context.getString(R.string.conn_from, p.labelOf(context, prev))
+        val outLabel = next?.let { context.getString(R.string.conn_to, p.labelOf(context, it)) }
 
         val cables = mutableListOf<Cable>()
         val nodes = mutableListOf<Node>()
@@ -123,25 +128,76 @@ class ConnectionRenderer(private val context: Context) {
                 links += Link("cPE", "tPE", "PE")
                 if (sw != null) {
                     // Switch loop: permanent L goes down to the switch, switched L comes back to the lamp.
-                    cables += Cable(context.getString(R.string.conn_switch_loop, pinTypeLabel(context, sw.type)), listOf("L", "L1"), Side.TOP)
+                    // A double switch drives its second light with L2.
+                    val back = if (sw.switchKind == SwitchKind.DOUBLE && p.lightsOf(sw).indexOfFirst { it.id == pin.id } == 1) "L2" else "L1"
+                    cables += Cable(context.getString(R.string.conn_switch_loop, p.labelOf(context, sw)), listOf("L", back), Side.TOP)
                     val t = cables.lastIndex
                     wires += Wire(t, "L", "cL")
-                    wires += Wire(t, "L1", "tL")
+                    wires += Wire(t, back, "tL")
                 } else {
                     links += Link("cL", "tL", "L")
                 }
             }
             PinType.SWITCH -> {
-                nodes += Node("tCOM", "L", terminal = true)
-                nodes += Node("tL1", "L1", terminal = true)
-                val light = p.lightsOf(pin).firstOrNull()
-                if (light != null) {
-                    cables += Cable(context.getString(R.string.conn_from, pinTypeLabel(context, light.type)), listOf("L", "L1"), Side.LEFT)
-                    wires += Wire(0, "L", "tCOM")
-                    wires += Wire(0, "L1", "tL1")
-                } else {
-                    val i = feed()
-                    wires += Wire(i, "L", "tCOM")
+                val lights = p.lightsOf(pin)
+                val lightName = lights.firstOrNull()?.let { p.labelOf(context, it) }
+                // Switches that control the same light, in the order they were placed (for two-way / intermediate).
+                val group = if (lights.isEmpty()) listOf(pin) else p.pins.filter { s ->
+                    s.type == PinType.SWITCH && p.lightsOf(s).any { l -> lights.any { it.id == l.id } }
+                }
+                val pos = group.indexOfFirst { it.id == pin.id }
+                val prevSw = group.getOrNull(pos - 1)
+                val nextSw = group.getOrNull(pos + 1)
+                fun travellers(other: Pin?) = context.getString(R.string.conn_travellers, other?.let { p.labelOf(context, it) } ?: "?")
+                when (pin.switchKind) {
+                    SwitchKind.DOUBLE -> {
+                        nodes += Node("tCOM", "L", terminal = true)
+                        nodes += Node("tL1", "L1", terminal = true)
+                        nodes += Node("tL2", "L2", terminal = true)
+                        cables += Cable(context.getString(R.string.conn_from, lightName ?: "?"), listOf("L", "L1", "L2"), Side.LEFT)
+                        wires += Wire(0, "L", "tCOM"); wires += Wire(0, "L1", "tL1"); wires += Wire(0, "L2", "tL2")
+                    }
+                    SwitchKind.TWO_WAY -> {
+                        nodes += Node("tCOM", "COM", terminal = true)
+                        nodes += Node("tT1", "T1", terminal = true)
+                        nodes += Node("tT2", "T2", terminal = true)
+                        if (prevSw == null) {
+                            // First switch: permanent L in, travellers out to the other switch.
+                            cables += Cable(context.getString(R.string.conn_from, lightName ?: "?"), listOf("L"), Side.LEFT)
+                            wires += Wire(0, "L", "tCOM")
+                            cables += Cable(travellers(nextSw), listOf("T1", "T2"), Side.RIGHT)
+                            wires += Wire(1, "T1", "tT1"); wires += Wire(1, "T2", "tT2")
+                        } else {
+                            // Last switch: travellers in, switched L back to the light.
+                            cables += Cable(travellers(prevSw), listOf("T1", "T2"), Side.LEFT)
+                            wires += Wire(0, "T1", "tT1"); wires += Wire(0, "T2", "tT2")
+                            cables += Cable(context.getString(R.string.conn_to, lightName ?: "?"), listOf("L1"), Side.RIGHT)
+                            wires += Wire(1, "L1", "tCOM")
+                        }
+                    }
+                    SwitchKind.INTERMEDIATE -> {
+                        nodes += Node("tA1", "T1", terminal = true)
+                        nodes += Node("tA2", "T2", terminal = true)
+                        nodes += Node("tB1", "T1'", terminal = true)
+                        nodes += Node("tB2", "T2'", terminal = true)
+                        cables += Cable(travellers(prevSw), listOf("T1", "T2"), Side.LEFT)
+                        cables += Cable(travellers(nextSw), listOf("T1", "T2"), Side.RIGHT)
+                        wires += Wire(0, "T1", "tA1"); wires += Wire(0, "T2", "tA2")
+                        wires += Wire(1, "T1", "tB1"); wires += Wire(1, "T2", "tB2")
+                    }
+                    else -> {
+                        // One-way, dimmer, push-button: permanent L in, switched L out.
+                        nodes += Node("tCOM", "L", terminal = true)
+                        nodes += Node("tL1", "L1", terminal = true)
+                        if (lightName != null) {
+                            cables += Cable(context.getString(R.string.conn_from, lightName), listOf("L", "L1"), Side.LEFT)
+                            wires += Wire(0, "L", "tCOM")
+                            wires += Wire(0, "L1", "tL1")
+                        } else {
+                            val i = feed()
+                            wires += Wire(i, "L", "tCOM")
+                        }
+                    }
                 }
             }
             PinType.PANEL -> Unit

@@ -24,7 +24,7 @@ object DxfExporter {
 
         // Floor plan in millimetres: 1 m = 1000 units.
         c.layer = "PLAN"
-        PlanRenderer(density = 20f).draw(c, project, ViewTransform(1000f, 0f, 0f), null, showGrid = false, width = 0f, height = 0f)
+        PlanRenderer(density = 20f, context = context).draw(c, project, ViewTransform(1000f, 0f, 0f), null, showGrid = false, width = 0f, height = 0f)
 
         val planRight = ((project.rooms.flatMap { r -> r.points.map { it.x } } + project.pins.map { it.x }).maxOrNull() ?: 0f) * 1000f
         val x0 = planRight + 3000f
@@ -44,6 +44,8 @@ object DxfExporter {
         sheet("BOARD_FRONT", cabinet.bounds(project).height()) { cabinet.draw(c, project) }
         val single = SchematicRenderer(context)
         sheet("SINGLE_LINE", single.bounds(project).height()) { single.draw(c, project) }
+        val wiring = com.electricion.app.ui.BoardWiringRenderer(context)
+        sheet("BOARD_WIRING", wiring.bounds(project).height()) { wiring.draw(c, project) }
 
         val conn = ConnectionRenderer(context)
         val points = project.pins.filter { it.type != PinType.PANEL && it.circuitId != null }

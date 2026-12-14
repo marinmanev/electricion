@@ -13,6 +13,7 @@ import com.electricion.app.model.Project
 import com.electricion.app.ui.PlanRenderer
 import com.electricion.app.ui.SchematicRenderer
 import com.electricion.app.ui.CabinetRenderer
+import com.electricion.app.ui.BoardWiringRenderer
 import com.electricion.app.ui.ConnectionRenderer
 import com.electricion.app.ui.ViewTransform
 import java.io.File
@@ -35,7 +36,7 @@ object PdfExporter {
     /** Writes the PDF with pages of [W] x [H] points (1/72 inch). */
     fun write(context: Context, project: Project, out: OutputStream, W: Int = 842, H: Int = 595) {
         val doc = PdfDocument()
-        val renderer = PlanRenderer(density = 0.9f)
+        val renderer = PlanRenderer(density = 0.9f, context = context)
         val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 16f; isFakeBoldText = true }
         val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f; color = 0xFF37474F.toInt() }
         val bold = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f; isFakeBoldText = true }
@@ -134,6 +135,23 @@ object PdfExporter {
                 }
                 doc.finishPage(pg)
             }
+        }
+
+        // Full board wiring schematic
+        run {
+            val pg = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo++).create())
+            val c = pg.canvas
+            c.drawText(project.name, 24f, 34f, title)
+            val bw = BoardWiringRenderer(context)
+            val b = bw.bounds(project)
+            val area = RectF(24f, 44f, W - 24f, H - 20f)
+            val s = minOf(area.width() / b.width(), area.height() / b.height(), 1.5f)
+            c.save()
+            c.translate(area.left + (area.width() - b.width() * s) / 2f, area.top)
+            c.scale(s, s)
+            bw.draw(c, project)
+            c.restore()
+            doc.finishPage(pg)
         }
 
         // Single-line diagram of the board

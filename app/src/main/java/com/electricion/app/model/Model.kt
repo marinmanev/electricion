@@ -13,7 +13,30 @@ data class Room(
     val name: String,
     /** Corners of the room, in order. The last corner connects back to the first. */
     val points: List<Pt>,
+    /** Doors and windows in this room's walls. */
+    val openings: List<Opening> = emptyList(),
 )
+
+@Serializable
+enum class OpeningType { DOOR, WINDOW }
+
+/** A door or window in one wall of a room. */
+@Serializable
+data class Opening(
+    val id: String = newId(),
+    val type: OpeningType,
+    /** Index of the wall: from corner [wall] to corner [wall]+1. */
+    val wall: Int,
+    /** Distance from the wall's first corner to the near edge of the opening, in metres. */
+    val offsetM: Float,
+    val widthM: Float,
+    val heightM: Float,
+    /** Height of the window sill above the floor (0 for doors). */
+    val sillM: Float = 0f,
+)
+
+@Serializable
+enum class SwitchKind { ONE_WAY, DOUBLE, TWO_WAY, INTERMEDIATE, DIMMER, PUSH_BUTTON }
 
 @Serializable
 enum class PinType { SOCKET, SWITCH, LIGHT, JUNCTION_BOX, PANEL }
@@ -31,6 +54,10 @@ data class Pin(
     val note: String = "",
     /** For a switch: the lights it controls. Empty means the nearest light on the same circuit. */
     val controls: List<String> = emptyList(),
+    /** Own name, e.g. "K1.3". Blank means an automatic name from the circuit and type. */
+    val name: String = "",
+    /** Kind of switch (only for switches). */
+    val switchKind: SwitchKind = SwitchKind.ONE_WAY,
 )
 
 @Serializable
@@ -52,6 +79,9 @@ data class Project(
     val ceilingHeightM: Float = 2.6f,
     /** Rating of the board's main switch, in amps. */
     val mainSwitchA: Int = 40,
+    /** Default mounting heights for new points, in metres. */
+    val socketHeightM: Float = 0.30f,
+    val switchHeightM: Float = 1.10f,
     val rooms: List<Room> = emptyList(),
     val pins: List<Pin> = emptyList(),
     val circuits: List<Circuit> = emptyList(),
@@ -60,12 +90,12 @@ data class Project(
 
 fun newId(): String = UUID.randomUUID().toString()
 
-/** Typical mounting heights used when a new point is placed. */
-fun PinType.defaultHeight(ceiling: Float): Float = when (this) {
-    PinType.SOCKET -> 0.30f
-    PinType.SWITCH -> 1.10f
-    PinType.LIGHT -> ceiling
-    PinType.JUNCTION_BOX -> ceiling - 0.30f
+/** Mounting height used when a new point is placed. */
+fun Project.defaultHeight(type: PinType): Float = when (type) {
+    PinType.SOCKET -> socketHeightM
+    PinType.SWITCH -> switchHeightM
+    PinType.LIGHT -> ceilingHeightM
+    PinType.JUNCTION_BOX -> ceilingHeightM - 0.30f
     PinType.PANEL -> 1.60f
 }
 
