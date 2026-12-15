@@ -190,6 +190,6 @@
     <string name="unlock_position">Unlock</string>
     <string name="pin_locked_hint">Position and height are fixed. Unlock to change them.</string>
     <string name="pin_locked_toast">This point is locked</string>
-    <string name="height_short">Height, m:</string>
+    <string name="height_label_m">Height, m:</string>
     <string name="height_custom">Exact&#8230;</string>
 </resources>

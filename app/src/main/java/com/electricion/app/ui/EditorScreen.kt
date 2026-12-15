@@ -935,7 +935,7 @@ private fun SelectionPanel(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.height_short), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.height_label_m), style = MaterialTheme.typography.bodySmall)
                         val presets = (listOf(0.30f, 0.40f, 0.90f, 1.10f, 1.20f, 1.50f, 2.20f) + project.ceilingHeightM).distinct()
                         for (h in presets) {
                             FilterChip(

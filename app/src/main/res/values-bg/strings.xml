@@ -190,6 +190,6 @@
     <string name="unlock_position">Отключи</string>
     <string name="pin_locked_hint">Позицията и височината са фиксирани. Отключете, за да ги промените.</string>
     <string name="pin_locked_toast">Тази точка е заключена</string>
-    <string name="height_short">Височина, м:</string>
+    <string name="height_label_m">Височина, м:</string>
     <string name="height_custom">Точна&#8230;</string>
 </resources>
