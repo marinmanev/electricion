@@ -187,7 +187,8 @@ class PlanRenderer(private val density: Float, private val context: Context? = n
             val selected = selection is Selection.PinSel && selection.pinId == pin.id
             drawPin(c, t, pin, col, if (faded) 50 else 255, selected)
             if (context != null && !faded) {
-                c.drawText(p.labelOf(context, pin), t.sx(pin.x) + dp(11f), t.sy(pin.y) + dp(16f), labelPaint)
+                val label = p.labelOf(context, pin) + " h%.2f".format(pin.heightM) + if (pin.locked) " 🔒" else ""
+                c.drawText(label, t.sx(pin.x) + dp(11f), t.sy(pin.y) + dp(16f), labelPaint)
             }
         }
         // Distances of the selected point from the corners of the nearest wall

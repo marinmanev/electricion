@@ -186,4 +186,10 @@
     <string name="run_below_ceiling">Трасе под тавана (м)</string>
     <string name="cable_settings">Резерв %1$d%% · трасе %2$.2f м под тавана</string>
     <string name="no_segments">Все още няма точки в този кръг.</string>
+    <string name="lock_position">Заключи</string>
+    <string name="unlock_position">Отключи</string>
+    <string name="pin_locked_hint">Позицията и височината са фиксирани. Отключете, за да ги промените.</string>
+    <string name="pin_locked_toast">Тази точка е заключена</string>
+    <string name="height_short">Височина, м:</string>
+    <string name="height_custom">Точна&#8230;</string>
 </resources>

@@ -58,6 +58,8 @@ data class Pin(
     val name: String = "",
     /** Kind of switch (only for switches). */
     val switchKind: SwitchKind = SwitchKind.ONE_WAY,
+    /** Fixed: the position and the height can't be changed until unlocked. */
+    val locked: Boolean = false,
 )
 
 @Serializable

@@ -281,7 +281,9 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
             }
             Tool.DELETE -> when (val hit = hitTest(o.x, o.y)) {
                 is Selection.OpeningSel -> updateRoom(hit.roomId) { r -> r.copy(openings = r.openings.filter { it.id != hit.openingId }) }
-                is Selection.PinSel -> save(project.copy(pins = project.pins.filter { it.id != hit.pinId }))
+                is Selection.PinSel -> if (project.pins.find { it.id == hit.pinId }?.locked == true) {
+                    Toast.makeText(context, R.string.pin_locked_toast, Toast.LENGTH_SHORT).show()
+                } else save(project.copy(pins = project.pins.filter { it.id != hit.pinId }))
                 is Selection.WallSel -> save(project.copy(rooms = project.rooms.filter { it.id != hit.roomId }))
                 is Selection.RoomSel -> save(project.copy(rooms = project.rooms.filter { it.id != hit.roomId }))
                 null -> Unit
@@ -492,7 +494,16 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                         if (tool == Tool.MOVE) {
                             detectDragGestures(
                                 onDragStart = { o ->
-                                    dragTarget = hitTest(o.x, o.y).let { if (it is Selection.WallSel) Selection.RoomSel(it.roomId) else it }
+                                    dragTarget = hitTest(o.x, o.y).let { hit ->
+                                        when {
+                                            hit is Selection.WallSel -> Selection.RoomSel(hit.roomId)
+                                            hit is Selection.PinSel && project.pins.find { it.id == hit.pinId }?.locked == true -> {
+                                                Toast.makeText(context, R.string.pin_locked_toast, Toast.LENGTH_SHORT).show()
+                                                null
+                                            }
+                                            else -> hit
+                                        }
+                                    }
                                     if (dragTarget != null) pushUndo(project)
                                 },
                                 onDragEnd = {
@@ -561,6 +572,8 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                     onStraighten = { id -> updateRoom(id) { it.copy(points = Geo.straighten(it.points)) } },
                     onDeleteRoom = { id -> save(project.copy(rooms = project.rooms.filter { it.id != id })); selection = null },
                     onPinHeight = { dialog = EditorDialog.PinHeight(it) },
+                    onSetHeight = { id, h -> updatePin(id) { it.copy(heightM = h) } },
+                    onToggleLock = { id -> updatePin(id) { it.copy(locked = !it.locked) } },
                     onWiring = { dialog = EditorDialog.Wiring(it) },
                     onToggleControl = { swId, lightId ->
                         updatePin(swId) { sw ->
@@ -684,7 +697,7 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                 save(project.copy(
                     ceilingHeightM = ceiling, mainSwitchA = main, socketHeightM = sockH, switchHeightM = swH,
                     pins = if (!applyAll) project.pins else project.pins.map {
-                        when (it.type) {
+                        if (it.locked) it else when (it.type) {
                             PinType.SOCKET -> it.copy(heightM = sockH)
                             PinType.SWITCH -> it.copy(heightM = swH)
                             else -> it
@@ -857,6 +870,8 @@ private fun SelectionPanel(
     onStraighten: (String) -> Unit,
     onDeleteRoom: (String) -> Unit,
     onPinHeight: (String) -> Unit,
+    onSetHeight: (String, Float) -> Unit,
+    onToggleLock: (String) -> Unit,
     onWiring: (String) -> Unit,
     onToggleControl: (String, String) -> Unit,
     onPinCircuit: (String, String?) -> Unit,
@@ -905,9 +920,32 @@ private fun SelectionPanel(
                         )
                         Button(onClick = { onWiring(pin.id) }) { Text(stringResource(R.string.connection_diagram)) }
                         Spacer(Modifier.width(6.dp))
-                        OutlinedButton(onClick = { onPinHeight(pin.id) }) { Text(stringResource(R.string.height_m).substringBefore(" (")) }
+                        OutlinedButton(onClick = { onToggleLock(pin.id) }) {
+                            Text(if (pin.locked) "🔒 " + stringResource(R.string.unlock_position) else "🔓 " + stringResource(R.string.lock_position))
+                        }
                         Spacer(Modifier.width(6.dp))
-                        OutlinedButton(onClick = { onDeletePin(pin.id) }) { Text(stringResource(R.string.delete)) }
+                        OutlinedButton(onClick = { onDeletePin(pin.id) }, enabled = !pin.locked) { Text(stringResource(R.string.delete)) }
+                    }
+                    if (pin.locked) {
+                        Text(stringResource(R.string.pin_locked_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    // Mounting height: quick presets plus an exact value
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.height_short), style = MaterialTheme.typography.bodySmall)
+                        val presets = (listOf(0.30f, 0.40f, 0.90f, 1.10f, 1.20f, 1.50f, 2.20f) + project.ceilingHeightM).distinct()
+                        for (h in presets) {
+                            FilterChip(
+                                selected = kotlin.math.abs(pin.heightM - h) < 0.005f,
+                                onClick = { onSetHeight(pin.id, h) },
+                                enabled = !pin.locked,
+                                label = { Text("%.2f".format(h)) },
+                            )
+                        }
+                        OutlinedButton(onClick = { onPinHeight(pin.id) }, enabled = !pin.locked) { Text(stringResource(R.string.height_custom)) }
                     }
                     // Distance along the nearest wall from both of its corners
                     project.nearestWall(Pt(pin.x, pin.y))?.let { ref ->
@@ -920,8 +958,8 @@ private fun SelectionPanel(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                OutlinedButton(onClick = { onPinDistance(pin.id, false, a) }) { Text(stringResource(R.string.from_corner, a, ref.fromStart)) }
-                                OutlinedButton(onClick = { onPinDistance(pin.id, true, b) }) { Text(stringResource(R.string.from_corner, b, ref.fromEnd)) }
+                                OutlinedButton(onClick = { onPinDistance(pin.id, false, a) }, enabled = !pin.locked) { Text(stringResource(R.string.from_corner, a, ref.fromStart)) }
+                                OutlinedButton(onClick = { onPinDistance(pin.id, true, b) }, enabled = !pin.locked) { Text(stringResource(R.string.from_corner, b, ref.fromEnd)) }
                                 Text(stringResource(R.string.off_wall, kotlin.math.abs(ref.offset)), style = MaterialTheme.typography.bodySmall)
                             }
                         }

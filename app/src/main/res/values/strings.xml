@@ -186,4 +186,10 @@
     <string name="run_below_ceiling">Cable run below ceiling (m)</string>
     <string name="cable_settings">Reserve %1$d%% · run %2$.2f m below ceiling</string>
     <string name="no_segments">No points on this circuit yet.</string>
+    <string name="lock_position">Lock</string>
+    <string name="unlock_position">Unlock</string>
+    <string name="pin_locked_hint">Position and height are fixed. Unlock to change them.</string>
+    <string name="pin_locked_toast">This point is locked</string>
+    <string name="height_short">Height, m:</string>
+    <string name="height_custom">Exact&#8230;</string>
 </resources>
