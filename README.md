@@ -75,6 +75,7 @@ The app follows the phone's language: **English** or **Bulgarian**. On Android 1
 | **Panel builder** | Build the board by hand from a catalogue of modular devices (see below), or fill it from the circuits. Choose 12, 18 or 24 modules per row and any number of rows. Warns when a row is too full and makes a bill of materials. |
 | **Cable lengths** | Per circuit, segment by segment (point → point, horizontal + vertical), with reserve %, extra metres or a length measured on site. Summary by cable type and a grand total, in the app (⋮ → Cable lengths) and in the PDF. |
 | **Fixed position and height** | Each point has quick height presets (0.30, 0.40, 0.90, 1.10, 1.20, 1.50, 2.20 m, ceiling) or an exact value. The height shows on the plan (e.g. `К1.2 h0.30`) and is used in cable lengths. **Lock** fixes a point so it can't be moved, deleted or changed by "apply to all". |
+| **Calculations** | A separate tab (and ⋮ → Calculations in a project): Ohm's law (any two of U, I, R, P), power and current with a suggested breaker, voltage drop with a 3/4/5 % check, minimum cable size, resistors in series/parallel and energy cost. Single- and three-phase. |
 | **Undo / redo** | For every change, including single corners while drawing. |
 | **Export** | PDF (plan, one page per circuit, board, connection diagrams and schematics), and DXF for AutoCAD, LibreCAD and similar programs, with layers. |
 | **Print** | Android printing with automatic scaling to the chosen paper (A4, A3, Letter…). |

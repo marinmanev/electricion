@@ -3,7 +3,6 @@ package com.electricion.app.ui
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Column
@@ -16,11 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -35,13 +31,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import com.electricion.app.R
 import com.electricion.app.data.ProjectStore
 import com.electricion.app.model.Project
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProjectListScreen(store: ProjectStore, onOpen: (String) -> Unit) {
+fun ProjectListScreen(store: ProjectStore, onOpen: (String) -> Unit, bottomBar: @Composable () -> Unit = {}) {
     var projects by remember { mutableStateOf(store.list()) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Project?>(null) }
@@ -61,10 +74,15 @@ fun ProjectListScreen(store: ProjectStore, onOpen: (String) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.projects)) },
+                title = {
+                    Column {
+                        Text("⚡ " + stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.projects), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
+                    }
+                },
                 actions = {
                     TextButton(onClick = { importer.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) {
-                        Text(stringResource(R.string.import_project), color = Color.White)
+                        Text(stringResource(R.string.import_project), color = Brand.Amber)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -73,30 +91,70 @@ fun ProjectListScreen(store: ProjectStore, onOpen: (String) -> Unit) {
                 ),
             )
         },
+        bottomBar = bottomBar,
+        containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            FloatingActionButton(onClick = { creating = true }) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_project))
-            }
+            ExtendedFloatingActionButton(
+                onClick = { creating = true },
+                containerColor = Brand.Amber,
+                contentColor = Brand.Navy,
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.new_project)) },
+            )
         },
     ) { padding ->
         if (projects.isEmpty()) {
-            Text(stringResource(R.string.no_projects), Modifier.padding(padding).padding(24.dp))
+            Column(
+                Modifier.fillMaxSize().padding(padding).padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("⚡", fontSize = 64.sp)
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.no_projects),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
-            LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            val dateFormat = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT) }
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 items(projects, key = { it.id }) { p ->
-                    ListItem(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpen(p.id) },
-                        headlineContent = { Text(p.name) },
-                        supportingContent = {
-                            Text(stringResource(R.string.summary_line, p.rooms.size, p.pins.size, p.circuits.size))
-                        },
-                        trailingContent = {
-                            IconButton(onClick = { deleting = p }) {
-                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))
+                    ElevatedCard(
+                        onClick = { onOpen(p.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    ) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) { Text("🏠", fontSize = 22.sp) }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(p.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    stringResource(R.string.summary_line, p.rooms.size, p.pins.size, p.circuits.size),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    dateFormat.format(java.util.Date(p.updatedAt)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
                             }
-                        },
-                    )
-                    HorizontalDivider()
+                            IconButton(onClick = { deleting = p }) {
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.outline)
+                            }
+                        }
+                    }
                 }
             }
         }

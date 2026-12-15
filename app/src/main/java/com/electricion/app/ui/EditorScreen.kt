@@ -47,6 +47,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -107,6 +109,7 @@ private sealed interface EditorDialog {
     data object Circuits : EditorDialog
     data object Cables : EditorDialog
     data object Ceiling : EditorDialog
+    data object Calculator : EditorDialog
     data class RenamePin(val pinId: String) : EditorDialog
     data class PinDistance(val pinId: String, val fromEnd: Boolean, val corner: String) : EditorDialog
     data class EditOpening(val roomId: String, val openingId: String, val field: OpeningField, val corner: String = "") : EditorDialog
@@ -333,6 +336,9 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.cables_title)) }, onClick = {
                                 menuOpen = false; dialog = EditorDialog.Cables
                             })
+                            DropdownMenuItem(text = { Text("🧮  " + stringResource(R.string.calc_title)) }, onClick = {
+                                menuOpen = false; dialog = EditorDialog.Calculator
+                            })
                             DropdownMenuItem(text = { Text(stringResource(R.string.export_dxf)) }, onClick = {
                                 menuOpen = false
                                 store.save(project)
@@ -372,25 +378,29 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // Plan, 3D or wiring diagram
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+            Column {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 listOf(
-                    ViewMode.PLAN to R.string.view_plan,
-                    ViewMode.THREE_D to R.string.view_3d,
-                    ViewMode.SCHEMATIC to R.string.view_schematic,
-                    ViewMode.PANEL to R.string.view_panel,
-                ).forEach { (v, label) ->
+                    Triple(ViewMode.PLAN, R.string.view_plan, "📐"),
+                    Triple(ViewMode.THREE_D, R.string.view_3d, "🧊"),
+                    Triple(ViewMode.SCHEMATIC, R.string.view_schematic, "🔌"),
+                    Triple(ViewMode.PANEL, R.string.view_panel, "🗄"),
+                ).forEach { (v, label, icon) ->
                     FilterChip(
                         selected = view == v,
                         onClick = { view = v },
-                        label = { Text(stringResource(label)) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer),
+                        label = { Text(icon + "  " + stringResource(label)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White,
+                        ),
                     )
                 }
             }
-            HorizontalDivider()
 
             // Tools
             if (view == ViewMode.PLAN) Row(
@@ -398,14 +408,14 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 listOf(
-                    Tool.SELECT to R.string.tool_select,
-                    Tool.DRAW to R.string.tool_draw,
-                    Tool.PIN to R.string.tool_pin,
-                    Tool.OPENING to R.string.tool_opening,
-                    Tool.MEASURE to R.string.tool_measure,
-                    Tool.MOVE to R.string.tool_move,
-                    Tool.DELETE to R.string.tool_delete,
-                ).forEach { (t, label) ->
+                    Triple(Tool.SELECT, R.string.tool_select, "👆"),
+                    Triple(Tool.DRAW, R.string.tool_draw, "✏️"),
+                    Triple(Tool.PIN, R.string.tool_pin, "📍"),
+                    Triple(Tool.OPENING, R.string.tool_opening, "🚪"),
+                    Triple(Tool.MEASURE, R.string.tool_measure, "📏"),
+                    Triple(Tool.MOVE, R.string.tool_move, "✋"),
+                    Triple(Tool.DELETE, R.string.tool_delete, "🗑"),
+                ).forEach { (t, label, icon) ->
                     FilterChip(
                         selected = tool == t,
                         onClick = {
@@ -414,10 +424,17 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                             if (t != Tool.SELECT) selection = null
                             if (t != Tool.MEASURE) measure = null
                         },
-                        label = { Text(stringResource(label)) },
+                        label = { Text(icon + " " + stringResource(label)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
                     )
                 }
             }
+            }
+            }
+            HorizontalDivider()
 
             // Options for the current tool
             if (view == ViewMode.PLAN) when (tool) {
@@ -687,6 +704,25 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
             onDismiss = { dialog = null },
             onOk = { s -> parseNumber(s)?.let { h -> updatePin(d.pinId) { it.copy(heightM = h) } }; dialog = null },
         )
+        is EditorDialog.Calculator -> Dialog(
+            onDismissRequest = { dialog = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary).padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { dialog = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = Color.White)
+                        }
+                        Text(stringResource(R.string.calc_title), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                    }
+                    CalculatorScreen(Modifier.fillMaxSize())
+                }
+            }
+        }
         is EditorDialog.Ceiling -> SettingsDialog(
             ceiling = project.ceilingHeightM,
             mainSwitchA = project.mainSwitchA,
