@@ -58,7 +58,7 @@
     <string name="pdf_all">All circuits</string>
     <string name="pdf_legend">Legend</string>
     <string name="pdf_totals">Sockets: %1$d · Switches: %2$d · Lights: %3$d · Boxes: %4$d</string>
-    <string name="pdf_cable_note">Cable lengths are estimates: right-angle runs 30 cm below the ceiling, plus 10%%.</string>
+    <string name="pdf_cable_note">Cable lengths: right-angle runs %1$.2f m below the ceiling plus %2$d%% reserve, or measured where entered.</string>
 
     <string name="tool_measure">Measure</string>
     <string name="measure_hint">Tap two points to measure between them. Corners and points snap.</string>
@@ -171,4 +171,19 @@
     <string name="dev_n_bar">N terminal bar</string>
     <string name="dev_pe_bar">PE terminal bar</string>
     <string name="dev_blank">Blank cover</string>
+    <string name="cables_title">Cable lengths</string>
+    <string name="cable_route">Route</string>
+    <string name="cable_reserve">Reserve %1$d%%</string>
+    <string name="extra_m">Extra (m)</string>
+    <string name="measured_m">Measured length (m)</string>
+    <string name="use_estimate">Use estimate</string>
+    <string name="cable_total">Total</string>
+    <string name="measured_tag">measured</string>
+    <string name="estimated_tag">estimated</string>
+    <string name="summary_by_cable">Summary by cable type</string>
+    <string name="all_cables">All cables</string>
+    <string name="reserve_pct">Reserve (%)</string>
+    <string name="run_below_ceiling">Cable run below ceiling (m)</string>
+    <string name="cable_settings">Reserve %1$d%% · run %2$.2f m below ceiling</string>
+    <string name="no_segments">No points on this circuit yet.</string>
 </resources>

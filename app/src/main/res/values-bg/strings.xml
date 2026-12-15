@@ -58,7 +58,7 @@
     <string name="pdf_all">Всички кръгове</string>
     <string name="pdf_legend">Легенда</string>
     <string name="pdf_totals">Контакти: %1$d · Ключове: %2$d · Осветление: %3$d · Кутии: %4$d</string>
-    <string name="pdf_cable_note">Дължините на кабелите са приблизителни: трасета под прав ъгъл на 30 см под тавана, плюс 10%%.</string>
+    <string name="pdf_cable_note">Дължини на кабелите: трасета под прав ъгъл на %1$.2f м под тавана плюс %2$d%% резерв, или измерени, където са въведени.</string>
 
     <string name="tool_measure">Измери</string>
     <string name="measure_hint">Докоснете две точки, за да измерите разстоянието. Прилепва към ъгли и точки.</string>
@@ -171,4 +171,19 @@
     <string name="dev_n_bar">N клемна шина</string>
     <string name="dev_pe_bar">PE клемна шина</string>
     <string name="dev_blank">Заглушка</string>
+    <string name="cables_title">Дължини на кабелите</string>
+    <string name="cable_route">Трасе</string>
+    <string name="cable_reserve">Резерв %1$d%%</string>
+    <string name="extra_m">Допълнително (м)</string>
+    <string name="measured_m">Измерена дължина (м)</string>
+    <string name="use_estimate">Използвай изчислената</string>
+    <string name="cable_total">Общо</string>
+    <string name="measured_tag">измерено</string>
+    <string name="estimated_tag">изчислено</string>
+    <string name="summary_by_cable">Обобщение по вид кабел</string>
+    <string name="all_cables">Всички кабели</string>
+    <string name="reserve_pct">Резерв (%)</string>
+    <string name="run_below_ceiling">Трасе под тавана (м)</string>
+    <string name="cable_settings">Резерв %1$d%% · трасе %2$.2f м под тавана</string>
+    <string name="no_segments">Все още няма точки в този кръг.</string>
 </resources>

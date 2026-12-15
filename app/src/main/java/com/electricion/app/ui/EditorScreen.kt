@@ -105,6 +105,7 @@ private sealed interface EditorDialog {
     data class Wiring(val pinId: String) : EditorDialog
     data class EditCircuit(val circuit: Circuit, val isNew: Boolean) : EditorDialog
     data object Circuits : EditorDialog
+    data object Cables : EditorDialog
     data object Ceiling : EditorDialog
     data class RenamePin(val pinId: String) : EditorDialog
     data class PinDistance(val pinId: String, val fromEnd: Boolean, val corner: String) : EditorDialog
@@ -327,6 +328,9 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                                         .onFailure { Toast.makeText(context, it.message ?: "PDF", Toast.LENGTH_LONG).show() }
                                 },
                             )
+                            DropdownMenuItem(text = { Text(stringResource(R.string.cables_title)) }, onClick = {
+                                menuOpen = false; dialog = EditorDialog.Cables
+                            })
                             DropdownMenuItem(text = { Text(stringResource(R.string.export_dxf)) }, onClick = {
                                 menuOpen = false
                                 store.save(project)
@@ -780,6 +784,12 @@ fun EditorScreen(store: ProjectStore, projectId: String, onBack: () -> Unit) {
                 if (d.isNew) activeCircuit = c.id
                 dialog = null
             },
+        )
+        is EditorDialog.Cables -> CableReportDialog(
+            project = project,
+            onDismiss = { dialog = null },
+            onCircuit = { c -> save(project.copy(circuits = project.circuits.map { if (it.id == c.id) c else it })) },
+            onSettings = { pct, run -> save(project.copy(cableReservePct = pct.coerceIn(0, 100), cableRunBelowCeilingM = run)) },
         )
         is EditorDialog.Circuits -> AlertDialog(
             onDismissRequest = { dialog = null },

@@ -70,6 +70,10 @@ data class Circuit(
     val cable: String = "3x2.5",
     /** Whether this circuit is protected by the residual current device (RCD, 30 mA). */
     val rcd: Boolean = true,
+    /** Cable length measured on site, in metres. When set it replaces the estimate. */
+    val measuredM: Float? = null,
+    /** Extra metres added to the estimate (e.g. inside the board, detours). */
+    val extraM: Float = 0f,
 )
 
 @Serializable
@@ -82,6 +86,10 @@ data class Project(
     /** Default mounting heights for new points, in metres. */
     val socketHeightM: Float = 0.30f,
     val switchHeightM: Float = 1.10f,
+    /** Reserve added to estimated cable lengths, in percent. */
+    val cableReservePct: Int = 10,
+    /** How far below the ceiling cables run horizontally, in metres. */
+    val cableRunBelowCeilingM: Float = 0.30f,
     val rooms: List<Room> = emptyList(),
     val pins: List<Pin> = emptyList(),
     val circuits: List<Circuit> = emptyList(),

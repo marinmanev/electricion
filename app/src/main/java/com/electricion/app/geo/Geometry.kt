@@ -131,22 +131,41 @@ fun Project.routeOf(circuitId: String): List<Pin> {
     return listOfNotNull(panel) + pins.filter { it.circuitId == circuitId && it.type != PinType.PANEL }
 }
 
+/** One piece of a circuit's cable: from one point to the next. */
+data class CableSegment(val from: Pin, val to: Pin, val horizontalM: Float, val verticalM: Float) {
+    val totalM get() = horizontalM + verticalM
+}
+
 /**
- * Estimated cable length of a circuit in metres. Cable runs horizontally (along walls, at right angles)
- * 30 cm below the ceiling, drops vertically to each point, and gets a 10% reserve.
+ * The cable of a circuit split into segments. Cable runs horizontally at right angles,
+ * [Project.cableRunBelowCeilingM] below the ceiling, and drops vertically to each point.
  */
-fun Project.cableLength(circuitId: String): Float {
+fun Project.cableSegments(circuitId: String): List<CableSegment> {
     val route = routeOf(circuitId)
-    if (route.size < 2) return 0f
-    val runH = ceilingHeightM - 0.30f
-    var sum = 0f
-    for (k in 0 until route.size - 1) {
+    val runH = ceilingHeightM - cableRunBelowCeilingM
+    return (0 until route.size - 1).map { k ->
         val a = route[k]
         val b = route[k + 1]
-        sum += abs(a.x - b.x) + abs(a.y - b.y) + abs(a.heightM - runH) + abs(b.heightM - runH)
+        CableSegment(a, b, abs(a.x - b.x) + abs(a.y - b.y), abs(a.heightM - runH) + abs(b.heightM - runH))
     }
-    return sum * 1.10f
 }
+
+/** Estimated length: route plus reserve plus extra metres. */
+fun Project.estimatedCableLength(circuitId: String): Float {
+    val route = cableSegments(circuitId).sumOf { it.totalM.toDouble() }.toFloat()
+    val extra = circuits.find { it.id == circuitId }?.extraM ?: 0f
+    return route * (1f + cableReservePct / 100f) + extra
+}
+
+/** The cable length used everywhere: measured on site if entered, otherwise estimated. */
+fun Project.cableLength(circuitId: String): Float =
+    circuits.find { it.id == circuitId }?.measuredM ?: estimatedCableLength(circuitId)
+
+/** Total cable per cable type (e.g. "3x2.5" to 84.2 m), largest first. */
+fun Project.cableTotalsByType(): List<Pair<String, Float>> =
+    circuits.groupBy { it.cable.trim().ifBlank { "?" } }
+        .map { (type, list) -> type to list.sumOf { cableLength(it.id).toDouble() }.toFloat() }
+        .sortedByDescending { it.second }
 
 /** Lights a switch controls: the ones chosen by the user, or else the nearest light on the same circuit. */
 fun Project.lightsOf(switch: Pin): List<Pin> {

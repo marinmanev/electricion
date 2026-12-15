@@ -16,6 +16,7 @@ import com.electricion.app.ui.CabinetRenderer
 import com.electricion.app.ui.BoardWiringRenderer
 import com.electricion.app.ui.ConnectionRenderer
 import com.electricion.app.ui.ViewTransform
+import com.electricion.app.ui.cableReportLines
 import java.io.File
 import java.io.OutputStream
 
@@ -83,7 +84,7 @@ object PdfExporter {
                 x, y, small,
             )
             c.drawText(context.getString(R.string.ceiling_height) + ": %.2f".format(project.ceilingHeightM), x, y + 12f, small)
-            val note = context.getString(R.string.pdf_cable_note)
+            val note = context.getString(R.string.pdf_cable_note, project.cableRunBelowCeilingM, project.cableReservePct)
             // Wrap the note in two lines.
             val cut = note.lastIndexOf(' ', note.length / 2).coerceAtLeast(1)
             c.drawText(note.substring(0, cut), x, y + 26f, small)
@@ -93,6 +94,24 @@ object PdfExporter {
 
         page(context.getString(R.string.pdf_all), null)
         project.circuits.forEach { page(it.name, it.id) }
+
+        // Cable lengths, segment by segment, with the summary
+        run {
+            val lines = project.cableReportLines(context)
+            val lineH = 12f
+            val perPage = ((H - 70f) / lineH).toInt().coerceAtLeast(10)
+            lines.chunked(perPage).forEach { chunk ->
+                val pg = doc.startPage(PdfDocument.PageInfo.Builder(W, H, pageNo++).create())
+                val c = pg.canvas
+                c.drawText("${project.name} · ${context.getString(R.string.cables_title)}", 24f, 34f, title)
+                var y = 56f
+                chunk.forEach { (line, isBold) ->
+                    c.drawText(line, 24f, y, if (isBold) bold else small)
+                    y += lineH
+                }
+                doc.finishPage(pg)
+            }
+        }
 
         // Board front view
         run {

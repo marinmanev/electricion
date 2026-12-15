@@ -73,6 +73,7 @@ The app follows the phone's language: **English** or **Bulgarian**. On Android 1
 | **Single-line diagram** | Generated from the circuits: supply, main switch, RCD and one breaker per circuit, with cable, length and point counts. |
 | **Board wiring schematic** | Full L / N / PE diagram: 2-pole main switch, buses, 2-pole RCD with its own buses, breakers, N and PE bars, outgoing terminals, and the names of the points on each circuit. |
 | **Panel builder** | Build the board by hand from a catalogue of modular devices (see below), or fill it from the circuits. Choose 12, 18 or 24 modules per row and any number of rows. Warns when a row is too full and makes a bill of materials. |
+| **Cable lengths** | Per circuit, segment by segment (point → point, horizontal + vertical), with reserve %, extra metres or a length measured on site. Summary by cable type and a grand total, in the app (⋮ → Cable lengths) and in the PDF. |
 | **Undo / redo** | For every change, including single corners while drawing. |
 | **Export** | PDF (plan, one page per circuit, board, connection diagrams and schematics), and DXF for AutoCAD, LibreCAD and similar programs, with layers. |
 | **Print** | Android printing with automatic scaling to the chosen paper (A4, A3, Letter…). |
